@@ -3,6 +3,13 @@ package at.freak.radio;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -59,6 +66,7 @@ public class RadioService extends MediaLibraryService {
     private String songRaw, songArtist, songTitle, songStationId;
     private byte[] cover;
     private final Map<String, byte[]> coverCache = new HashMap<>();
+    private final Map<String, byte[]> badgeCache = new HashMap<>();
 
     private final Runnable weatherTask = new Runnable() {
         @Override public void run() {
@@ -253,7 +261,12 @@ public class RadioService extends MediaLibraryService {
                 .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION);
         if (song && cover != null) {
             // Albumcover zum Lied (ohne Logo-Adresse, damit Android Auto das Cover nimmt)
-            md.setArtworkData(cover, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+            md.setArtworkData(withTemperature("cover:" + songRaw, cover),
+                    MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+        } else if (temperature != null && artwork(logo) != null) {
+            // Senderlogo mit Temperatur oben rechts
+            md.setArtworkData(withTemperature("logo:" + logo, artwork(logo)),
+                    MediaMetadata.PICTURE_TYPE_FRONT_COVER);
         } else {
             md.setArtworkUri(Uri.parse("android.resource://" + getPackageName()
                     + "/drawable/" + logo));
@@ -268,6 +281,55 @@ public class RadioService extends MediaLibraryService {
         String lower = s.url.toLowerCase();
         if (lower.contains(".m3u8")) b.setMimeType(MimeTypes.APPLICATION_M3U8);
         return b.build();
+    }
+
+    /** Schreibt die Temperatur oben rechts ins Bild: weisse Schrift, dunkler Rand, kein Kasten. */
+    private byte[] withTemperature(String key, byte[] src) {
+        if (temperature == null || src == null) return src;
+        String cacheKey = key + "|" + temperature;
+        byte[] hit = badgeCache.get(cacheKey);
+        if (hit != null) return hit;
+        try {
+            Bitmap in = BitmapFactory.decodeByteArray(src, 0, src.length);
+            if (in == null) return src;
+            int size = 512;
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            c.drawColor(Color.BLACK);
+            // Bild einpassen (quadratisch zuschneiden)
+            int w = in.getWidth(), h = in.getHeight(), side = Math.min(w, h);
+            Rect from = new Rect((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2);
+            c.drawBitmap(in, from, new Rect(0, 0, size, size),
+                    new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+
+            float textSize = size * 0.13f;
+            float x = size * 0.95f, y = size * 0.05f + textSize;
+            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            stroke.setTypeface(Typeface.DEFAULT_BOLD);
+            stroke.setTextSize(textSize);
+            stroke.setTextAlign(Paint.Align.RIGHT);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(size * 0.014f);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+            stroke.setColor(Color.argb(200, 0, 0, 0));
+            Paint fill = new Paint(stroke);
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.WHITE);
+            fill.setShadowLayer(size * 0.012f, 0, size * 0.004f, Color.argb(160, 0, 0, 0));
+            c.drawText(temperature, x, y, stroke);
+            c.drawText(temperature, x, y, fill);
+
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            out.compress(Bitmap.CompressFormat.JPEG, 90, bos);
+            in.recycle();
+            out.recycle();
+            byte[] data = bos.toByteArray();
+            if (badgeCache.size() > 40) badgeCache.clear();
+            badgeCache.put(cacheKey, data);
+            return data;
+        } catch (Exception e) {
+            return src;
+        }
     }
 
     private byte[] artwork(String name) {

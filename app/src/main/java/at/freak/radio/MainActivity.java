@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
             logo.setImageResource(logoRes(s));
             logo.setAdjustViewBounds(true);
             logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            row.addView(logo, new LinearLayout.LayoutParams(dp(84), dp(36)));
+            row.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
             TextView name = text(s.name, 17, Color.WHITE, false);
             name.setPadding(dp(14), 0, 0, 0);
             name.setSingleLine(true);
