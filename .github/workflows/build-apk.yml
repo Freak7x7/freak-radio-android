@@ -1,0 +1,93 @@
+name: Freak Radio - APK erstellen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: freakradio-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Projekt auschecken
+        uses: actions/checkout@v4
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android API 36 und Build-Tools installieren
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;35.0.0'
+
+      - name: Gradle 8.13 einrichten
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+
+      - name: Feste Signatur aus GitHub-Secret laden
+        id: signing
+        env:
+          SIGNING_CONFIG: ${{ secrets.FREAKRADIO_SIGNING_CONFIG }}
+        run: |
+          if [ -z "$SIGNING_CONFIG" ]; then
+            echo '::warning::Secret FREAKRADIO_SIGNING_CONFIG fehlt - Test-APK mit Debug-Signatur, kein Release.'
+            echo 'stable=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, json, base64
+          data = json.loads(os.environ['SIGNING_CONFIG'])
+          key_path = os.path.join(os.environ['RUNNER_TEMP'], 'freakradio.jks')
+          with open(key_path, 'wb') as f:
+              f.write(base64.b64decode(data['keystore_base64'], validate=True))
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write('FREAKRADIO_SIGNING_STORE_FILE=' + key_path + '\n')
+              f.write('FREAKRADIO_SIGNING_STORE_PASSWORD=' + data['store_password'] + '\n')
+              f.write('FREAKRADIO_SIGNING_KEY_PASSWORD=' + data['key_password'] + '\n')
+          PY
+          echo 'stable=true' >> "$GITHUB_OUTPUT"
+
+      - name: APK bauen
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Version ermitteln
+        id: version
+        run: |
+          V=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/debug/app-debug.apk "Freak_Radio_$V.apk"
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" verify --print-certs "Freak_Radio_$V.apk"
+
+      - name: APK als Download anbieten
+        uses: actions/upload-artifact@v4
+        with:
+          name: Freak_Radio_${{ steps.version.outputs.name }}_APK
+          path: Freak_Radio_${{ steps.version.outputs.name }}.apk
+          retention-days: 7
+
+      - name: Release fuer den Updater veroeffentlichen
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.stable == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.name }}
+        run: |
+          NOTES=$(git log -1 --format=%B)
+          if ! gh release view "v$V" >/dev/null 2>&1; then
+            gh release create "v$V" "Freak_Radio_$V.apk" --title "Freak Radio $V" --notes "$NOTES" --latest
+          else
+            gh release upload "v$V" "Freak_Radio_$V.apk" --clobber
+          fi

@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'at.freak.radio'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'at.freak.radio'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '0.2.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Der feste Signaturschluessel kommt aus dem GitHub-Secret FREAKRADIO_SIGNING_CONFIG
+    // (nicht im Repo). So hat jede neue APK dieselbe Signatur und der Updater
+    // kann ohne Deinstallation aktualisieren. Lokale Builds nutzen den Debug-Schluessel.
+    def stableKeystore = System.getenv('FREAKRADIO_SIGNING_STORE_FILE')
+    if (stableKeystore != null && !stableKeystore.isEmpty()) {
+        signingConfigs {
+            freakRadio {
+                storeFile file(stableKeystore)
+                storePassword System.getenv('FREAKRADIO_SIGNING_STORE_PASSWORD')
+                keyAlias 'freakradio'
+                keyPassword System.getenv('FREAKRADIO_SIGNING_KEY_PASSWORD')
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.freakRadio
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
+    implementation 'androidx.media3:media3-session:1.11.1'
+    implementation 'androidx.core:core:1.17.0'
+}
