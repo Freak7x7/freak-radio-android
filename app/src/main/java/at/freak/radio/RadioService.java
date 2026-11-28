@@ -14,10 +14,12 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.Metadata;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.extractor.metadata.icy.IcyInfo;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaConstants;
 import androidx.media3.session.MediaLibraryService;
@@ -53,6 +55,10 @@ public class RadioService extends MediaLibraryService {
     private final Map<String, byte[]> artworkCache = new HashMap<>();
     private String temperature;
     private int retries;
+    // Laufendes Lied (aus den ICY-Daten des Senders) und sein Cover
+    private String songRaw, songArtist, songTitle, songStationId;
+    private byte[] cover;
+    private final Map<String, byte[]> coverCache = new HashMap<>();
 
     private final Runnable weatherTask = new Runnable() {
         @Override public void run() {
@@ -87,6 +93,14 @@ public class RadioService extends MediaLibraryService {
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 Store.setLastIndex(RadioService.this, player.getCurrentMediaItemIndex());
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) clearSong();
+            }
+
+            @Override public void onMetadata(@NonNull Metadata metadata) {
+                for (int i = 0; i < metadata.length(); i++) {
+                    Metadata.Entry e = metadata.get(i);
+                    if (e instanceof IcyInfo) onSong(((IcyInfo) e).title);
+                }
             }
 
             @Override public void onPlaybackStateChanged(int state) {
@@ -173,27 +187,78 @@ public class RadioService extends MediaLibraryService {
         }
     }
 
+    // ---------------------------------------------------------------- Cover
+
+    private void clearSong() {
+        if (songRaw == null && cover == null) return;
+        songRaw = songArtist = songTitle = songStationId = null;
+        cover = null;
+        applyMetadata();
+    }
+
+    private void onSong(@Nullable String raw) {
+        if (raw == null || raw.trim().isEmpty() || raw.equals(songRaw)) return;
+        MediaItem current = player.getCurrentMediaItem();
+        songRaw = raw;
+        songStationId = current == null ? null : current.mediaId;
+        String[] parts = Cover.split(raw);
+        songArtist = parts == null ? null : parts[0];
+        songTitle = parts == null ? raw.trim() : parts[1];
+        cover = null;
+        applyMetadata();
+        if (parts == null) return;
+        final String key = raw;
+        if (coverCache.containsKey(key)) {
+            cover = coverCache.get(key);
+            applyMetadata();
+            return;
+        }
+        io.execute(() -> {
+            byte[] img = Cover.find(parts[0], parts[1]);
+            main.post(() -> {
+                if (coverCache.size() > 30) coverCache.clear();
+                coverCache.put(key, img);
+                if (!key.equals(songRaw) || img == null) return;
+                cover = img;
+                applyMetadata();
+            });
+        });
+    }
+
     // ---------------------------------------------------------------- Medien
 
+    private boolean isSongStation(Station s) {
+        return songRaw != null && s.id.equals(songStationId);
+    }
+
     private String subtitle(Station s) {
-        return temperature == null ? s.name : s.name + "  ·  " + temperature;
+        String first = isSongStation(s) && songArtist != null ? songArtist : s.name;
+        return temperature == null ? first : first + "  ·  " + temperature;
     }
 
     MediaItem item(Station s) {
         String logo = s.logo.isEmpty() ? "radio_rooster" : s.logo;
+        boolean song = isSongStation(s);
+        String title = song ? songTitle : s.name;
         MediaMetadata.Builder md = new MediaMetadata.Builder()
-                .setTitle(s.name)
-                .setDisplayTitle(s.name)
+                .setTitle(title)
+                .setDisplayTitle(title)
+                .setAlbumTitle(s.name)
                 .setArtist(subtitle(s))
                 .setSubtitle(subtitle(s))
                 .setStation(s.name)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-                .setArtworkUri(Uri.parse("android.resource://" + getPackageName()
-                        + "/drawable/" + logo));
-        byte[] art = artwork(logo);
-        if (art != null) md.setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+                .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION);
+        if (song && cover != null) {
+            // Albumcover zum Lied (ohne Logo-Adresse, damit Android Auto das Cover nimmt)
+            md.setArtworkData(cover, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+        } else {
+            md.setArtworkUri(Uri.parse("android.resource://" + getPackageName()
+                    + "/drawable/" + logo));
+            byte[] art = artwork(logo);
+            if (art != null) md.setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+        }
 
         MediaItem.Builder b = new MediaItem.Builder()
                 .setMediaId(s.id)

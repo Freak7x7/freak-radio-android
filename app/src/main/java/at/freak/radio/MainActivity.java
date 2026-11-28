@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,6 +34,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
@@ -226,7 +229,7 @@ public class MainActivity extends Activity {
         logoView = new ImageView(this);
         logoView.setAdjustViewBounds(true);
         logoView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        info.addView(logoView, new LinearLayout.LayoutParams(dp(110), dp(48)));
+        info.addView(logoView, new LinearLayout.LayoutParams(dp(110), dp(80)));
         LinearLayout infoText = new LinearLayout(this);
         infoText.setOrientation(LinearLayout.VERTICAL);
         infoText.setPadding(dp(14), 0, 0, 0);
@@ -338,7 +341,8 @@ public class MainActivity extends Activity {
         Station current = null;
         int index = Store.lastIndex(this);
         boolean active = false, buffering = false;
-        CharSequence song = null;
+        CharSequence song = null, artist = null;
+        byte[] art = null;
         if (controller != null && controller.getMediaItemCount() > 0) {
             MediaItem item = controller.getCurrentMediaItem();
             if (item != null) current = Store.find(this, item.mediaId);
@@ -347,14 +351,27 @@ public class MainActivity extends Activity {
                     && controller.getPlaybackState() != Player.STATE_IDLE
                     && controller.getPlaybackState() != Player.STATE_ENDED;
             buffering = active && controller.getPlaybackState() == Player.STATE_BUFFERING;
-            song = controller.getMediaMetadata().title;
+            MediaMetadata md = controller.getMediaMetadata();
+            song = md.title;
+            artist = md.artist;
+            art = md.artworkData;
         }
         if (current == null && !list.isEmpty()) current = list.get(Math.min(Math.max(index, 0), list.size() - 1));
         if (current != null) {
             stationView.setText(current.name);
-            logoView.setImageResource(logoRes(current));
-            if (song != null && !TextUtils.equals(song, current.name)) titleView.setText(song);
-            else titleView.setText(active ? "Live" : "Bereit");
+            Bitmap cover = null;
+            if (active && art != null) {
+                try { cover = BitmapFactory.decodeByteArray(art, 0, art.length); } catch (Exception ignored) { }
+            }
+            if (cover != null) logoView.setImageBitmap(cover);
+            else logoView.setImageResource(logoRes(current));
+            if (active && song != null && !TextUtils.equals(song, current.name)) {
+                String who = artist == null ? "" : artist.toString().split("  ·  ")[0];
+                titleView.setText(who.isEmpty() || who.equals(current.name) || song.toString().contains(who)
+                        ? song : song + "\n" + who);
+            } else {
+                titleView.setText(active ? "Live" : "Bereit");
+            }
         }
         statusView.setText(buffering ? "Verbinde …" : (active ? "● Läuft" : ""));
         playButton.setText(active ? "■  Stop" : "▶  Play");
