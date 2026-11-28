@@ -117,6 +117,13 @@ public final class Store {
                 Double.longBitsToDouble(p.getLong(KEY_LON, 0)) };
     }
 
+    static final String KEY_SAVER = "screensaver_delay";
+
+    /** Bildschirmschoner-Verzoegerung in Sekunden, 0 = aus. */
+    static int saverDelay(Context c) { return prefs(c).getInt(KEY_SAVER, 60); }
+
+    static void setSaverDelay(Context c, int sec) { prefs(c).edit().putInt(KEY_SAVER, sec).apply(); }
+
     static void setTemperature(Context c, String text) {
         prefs(c).edit().putString(KEY_TEMP, text)
                 .putLong(KEY_TEMP_TIME, System.currentTimeMillis()).apply();

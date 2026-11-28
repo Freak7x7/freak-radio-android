@@ -21,10 +21,14 @@ import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -47,6 +51,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 public class MainActivity extends Activity {
     private static final int REQ_PERMS = 1;
@@ -70,6 +75,31 @@ public class MainActivity extends Activity {
     private LinearLayout stationList;
     private final List<View> stationRows = new ArrayList<>();
 
+    // Bildschirmschoner
+    private static final int[] SAVER_DELAYS = {0, 10, 20, 30, 60, 120};
+    private FrameLayout saverView;
+    private LinearLayout saverBox;
+    private ImageView saverImage;
+    private TextView saverClock, saverStation, saverTrack, saverTemp, saverHint;
+    private final Random random = new Random();
+    private boolean resumed;
+    private final Runnable saverStart = this::showSaver;
+    private final Runnable saverTick = new Runnable() {
+        @Override public void run() {
+            if (saverView.getVisibility() != View.VISIBLE) return;
+            saverClock.setText(new java.text.SimpleDateFormat("HH:mm",
+                    java.util.Locale.GERMANY).format(new java.util.Date()));
+            main.postDelayed(this, 1000);
+        }
+    };
+    private final Runnable saverMove = new Runnable() {
+        @Override public void run() {
+            if (saverView.getVisibility() != View.VISIBLE) return;
+            moveSaverBox(true);
+            main.postDelayed(this, 12000);
+        }
+    };
+
     private final Player.Listener playerListener = new Player.Listener() {
         @Override public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
             refresh();
@@ -83,7 +113,10 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        setContentView(buildUi());
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(buildUi(), new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(buildSaver(), new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
         updater = new Updater(this);
         rebuildStations();
         refresh();
@@ -110,8 +143,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        scheduleSaver();
         if (updater.hasPending()) updater.install();
         updateWeather();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        main.removeCallbacks(saverStart);
+        hideSaver();
+        super.onPause();
     }
 
     @Override
@@ -374,12 +417,170 @@ public class MainActivity extends Activity {
             }
         }
         statusView.setText(buffering ? "Verbinde …" : (active ? "● Läuft" : ""));
+        updateSaverContent(current, active, song, artist, art);
+        // Waehrend der Wiedergabe Bildschirm anlassen, damit der Schoner laufen kann
+        if (active && Store.saverDelay(this) > 0) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         playButton.setText(active ? "■  Stop" : "▶  Play");
         String currentId = current == null ? "" : current.id;
         for (int i = 0; i < stationRows.size() && i < list.size(); i++) {
             boolean on = active && list.get(i).id.equals(currentId);
             stationRows.get(i).setBackground(focusable(on ? ACCENT : CARD));
         }
+    }
+
+    // ------------------------------------------------------------------ Bildschirmschoner
+
+    private View buildSaver() {
+        saverView = new FrameLayout(this);
+        saverView.setBackgroundColor(Color.BLACK);
+        saverView.setVisibility(View.GONE);
+        saverBox = new LinearLayout(this);
+        saverBox.setOrientation(LinearLayout.VERTICAL);
+        saverBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        saverImage = new ImageView(this);
+        saverImage.setAdjustViewBounds(true);
+        saverImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        saverBox.addView(saverImage, new LinearLayout.LayoutParams(dp(200), dp(200)));
+        saverClock = text("", 56, Color.WHITE, true);
+        saverClock.setGravity(Gravity.CENTER);
+        saverClock.setPadding(0, dp(10), 0, 0);
+        saverStation = text("", 18, TEXT2, true);
+        saverStation.setGravity(Gravity.CENTER);
+        saverTrack = text("", 16, TEXT2, false);
+        saverTrack.setGravity(Gravity.CENTER);
+        saverTrack.setMaxLines(2);
+        saverTrack.setEllipsize(TextUtils.TruncateAt.END);
+        saverTemp = text("", 18, TEXT2, false);
+        saverTemp.setGravity(Gravity.CENTER);
+        saverBox.addView(saverClock);
+        saverBox.addView(saverStation);
+        saverBox.addView(saverTrack, new LinearLayout.LayoutParams(dp(280), -2));
+        saverBox.addView(saverTemp);
+        saverView.addView(saverBox, new FrameLayout.LayoutParams(-2, -2));
+        saverHint = text("Taste drücken oder Bildschirm berühren", 13, Color.GRAY, false);
+        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        hintLp.bottomMargin = dp(32);
+        saverView.addView(saverHint, hintLp);
+        return saverView;
+    }
+
+    private void scheduleSaver() {
+        main.removeCallbacks(saverStart);
+        int delay = Store.saverDelay(this);
+        if (resumed && delay > 0) main.postDelayed(saverStart, delay * 1000L);
+    }
+
+    private void showSaver() {
+        if (!resumed || saverView.getVisibility() == View.VISIBLE) return;
+        refresh();
+        saverView.setAlpha(0f);
+        saverView.setVisibility(View.VISIBLE);
+        saverView.animate().alpha(1f).setDuration(600).start();
+        saverHint.setAlpha(1f);
+        saverHint.animate().alpha(0f).setStartDelay(4000).setDuration(1000).start();
+        saverView.post(() -> moveSaverBox(false));
+        main.removeCallbacks(saverTick);
+        main.removeCallbacks(saverMove);
+        main.post(saverTick);
+        main.postDelayed(saverMove, 12000);
+    }
+
+    private void hideSaver() {
+        if (saverView == null || saverView.getVisibility() != View.VISIBLE) return;
+        saverView.animate().cancel();
+        saverView.setVisibility(View.GONE);
+        main.removeCallbacks(saverTick);
+        main.removeCallbacks(saverMove);
+    }
+
+    /** Inhalt wandert, damit sich nichts einbrennt. */
+    private void moveSaverBox(boolean animate) {
+        int w = saverView.getWidth() - saverBox.getWidth();
+        int h = saverView.getHeight() - saverBox.getHeight();
+        float x = w > 0 ? random.nextInt(w) : 0;
+        float y = h > 0 ? random.nextInt(h) : 0;
+        if (animate) saverBox.animate().x(x).y(y).setDuration(2500).start();
+        else { saverBox.setX(Math.max(w / 2f, 0)); saverBox.setY(Math.max(h / 2f, 0)); }
+    }
+
+    private void updateSaverContent(Station current, boolean active, CharSequence song,
+                                    CharSequence artist, byte[] art) {
+        if (saverView == null) return;
+        Bitmap cover = null;
+        if (active && art != null) {
+            try { cover = BitmapFactory.decodeByteArray(art, 0, art.length); } catch (Exception ignored) { }
+        }
+        if (cover != null) saverImage.setImageBitmap(cover);
+        else if (current != null) saverImage.setImageResource(logoRes(current));
+        else saverImage.setImageResource(R.drawable.radio_rooster);
+        saverStation.setText(current == null ? "Freak Radio" : current.name);
+        String track = "";
+        if (active && song != null && current != null && !TextUtils.equals(song, current.name)) {
+            String who = artist == null ? "" : artist.toString().split("  ·  ")[0];
+            track = who.isEmpty() || who.equals(current.name) || song.toString().contains(who)
+                    ? song.toString() : who + " – " + song;
+        }
+        saverTrack.setText(track);
+        saverTrack.setVisibility(track.isEmpty() ? View.GONE : View.VISIBLE);
+        String t = Store.temperature(this);
+        saverTemp.setText(t == null ? "" : "🌡 " + t);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (saverView != null && saverView.getVisibility() == View.VISIBLE) {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                hideSaver();
+                scheduleSaver();
+            }
+            return true;
+        }
+        if (ev.getAction() == MotionEvent.ACTION_DOWN) scheduleSaver();
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent ev) {
+        int code = ev.getKeyCode();
+        boolean media = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+                || code == KeyEvent.KEYCODE_VOLUME_MUTE;
+        if (!media && saverView != null && saverView.getVisibility() == View.VISIBLE) {
+            if (ev.getAction() == KeyEvent.ACTION_DOWN) {
+                hideSaver();
+                scheduleSaver();
+            }
+            return true;
+        }
+        scheduleSaver();
+        return super.dispatchKeyEvent(ev);
+    }
+
+    private String saverLabel(int sec) {
+        return sec == 0 ? "Aus" : sec + " Sekunden";
+    }
+
+    private void chooseSaverDelay() {
+        String[] labels = new String[SAVER_DELAYS.length];
+        int checked = 0;
+        for (int i = 0; i < SAVER_DELAYS.length; i++) {
+            labels[i] = saverLabel(SAVER_DELAYS[i]);
+            if (SAVER_DELAYS[i] == Store.saverDelay(this)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Bildschirmschoner nach:")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    Store.setSaverDelay(this, SAVER_DELAYS[which]);
+                    d.dismiss();
+                    scheduleSaver();
+                    refresh();
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ Wiedergabe
@@ -644,6 +845,8 @@ public class MainActivity extends Activity {
                 "＋  Sender hinzufügen",
                 "⟳  Nach Updates suchen",
                 "🌡  Temperatur aktualisieren",
+                "🖥  Bildschirmschoner: " + saverLabel(Store.saverDelay(this)),
+                "🖥  Bildschirmschoner starten",
                 "💾  Sicherung speichern",
                 "📂  Sicherung laden",
                 "ⓘ  Über Freak Radio"};
@@ -656,8 +859,10 @@ public class MainActivity extends Activity {
                         case 2:
                             if (!Weather.hasPermission(this)) askPermissions(); else updateWeather();
                             break;
-                        case 3: backupSave(); break;
-                        case 4: backupLoad(); break;
+                        case 3: chooseSaverDelay(); break;
+                        case 4: main.postDelayed(this::showSaver, 300); break;
+                        case 5: backupSave(); break;
+                        case 6: backupLoad(); break;
                         default: about(); break;
                     }
                 })
