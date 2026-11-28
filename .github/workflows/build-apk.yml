@@ -78,7 +78,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.version.outputs.name }}
         run: |
-          NOTES=$(git log -1 --format=%B)
+          NOTES=$(git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):')
           if ! gh release view "v$V" >/dev/null 2>&1; then
             gh release create "v$V" "Freak_Radio_$V.apk" --title "Freak Radio $V" --notes "$NOTES" --latest
           else
