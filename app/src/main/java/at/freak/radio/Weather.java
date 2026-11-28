@@ -52,22 +52,72 @@ public final class Weather {
         return Store.location(c);
     }
 
-    /** Netzabfrage, nicht im Haupt-Thread aufrufen. Liefert z. B. "4 °C" oder null. */
+    /** Grund des letzten Fehlschlags, fuer die Anzeige in der App. */
+    static volatile String lastError = null;
+
+    /**
+     * Netzabfrage, nicht im Haupt-Thread aufrufen. Liefert z. B. "4 °C" oder null.
+     * Zuerst Open-Meteo, bei Problemen der norwegische Wetterdienst (met.no).
+     */
     static String fetch(double lat, double lon) {
+        String t = openMeteo(lat, lon);
+        if (t == null) t = metNo(lat, lon);
+        if (t != null) lastError = null;
+        return t;
+    }
+
+    private static String openMeteo(double lat, double lon) {
+        try {
+            String json = get(String.format(Locale.US,
+                    "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+                            + "&current=temperature_2m", lat, lon));
+            if (json == null) return null;
+            double t = new JSONObject(json).getJSONObject("current").getDouble("temperature_2m");
+            return Math.round(t) + " °C";
+        } catch (Exception e) {
+            lastError = "Open-Meteo: " + e.getClass().getSimpleName();
+            return null;
+        }
+    }
+
+    private static String metNo(double lat, double lon) {
+        try {
+            String json = get(String.format(Locale.US,
+                    "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f",
+                    lat, lon));
+            if (json == null) return null;
+            double t = new JSONObject(json).getJSONObject("properties")
+                    .getJSONArray("timeseries").getJSONObject(0)
+                    .getJSONObject("data").getJSONObject("instant")
+                    .getJSONObject("details").getDouble("air_temperature");
+            return Math.round(t) + " °C";
+        } catch (Exception e) {
+            lastError = "met.no: " + e.getClass().getSimpleName();
+            return null;
+        }
+    }
+
+    private static String get(String url) {
         HttpURLConnection con = null;
         try {
-            String url = String.format(Locale.US,
-                    "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
-                            + "&current=temperature_2m&timezone=auto", lat, lon);
             con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(10000);
             con.setReadTimeout(10000);
-            con.setRequestProperty("User-Agent", "FreakRadioAndroid");
-            if (con.getResponseCode() != 200) return null;
-            JSONObject o = new JSONObject(readAll(con.getInputStream()));
-            double t = o.getJSONObject("current").getDouble("temperature_2m");
-            return Math.round(t) + " °C";
+            // met.no verlangt eine eindeutige Kennung mit Kontakt
+            con.setRequestProperty("User-Agent",
+                    "FreakRadioAndroid/0.2 github.com/Freak7x7/freak-radio-android");
+            con.setRequestProperty("Accept", "application/json");
+            int code = con.getResponseCode();
+            if (code != 200) {
+                lastError = "HTTP " + code;
+                return null;
+            }
+            return readAll(con.getInputStream());
+        } catch (java.net.UnknownHostException e) {
+            lastError = "kein Internet";
+            return null;
         } catch (Exception e) {
+            lastError = e.getClass().getSimpleName();
             return null;
         } finally {
             if (con != null) con.disconnect();

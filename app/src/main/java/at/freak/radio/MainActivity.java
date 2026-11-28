@@ -23,7 +23,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -166,12 +165,32 @@ public class MainActivity extends Activity {
     }
 
     private View buildUi() {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(BG);
+        // Android 15+: App liegt unter Status- und Navigationsleiste -> Abstand halten
+        screen.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottomInset, left, right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                top = bars.top; bottomInset = bars.bottom; left = bars.left; right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottomInset = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            v.setPadding(left, top, right, bottomInset);
+            return insets;
+        });
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(24));
+        root.setPadding(dp(16), dp(16), dp(16), dp(16));
         scroll.addView(root);
 
         // Kopf: Hahn, Name, Temperatur
@@ -251,30 +270,17 @@ public class MainActivity extends Activity {
         hint.setPadding(dp(4), dp(6), 0, 0);
         root.addView(hint);
 
-        // Aktionen
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setPadding(0, dp(18), 0, 0);
-        hs.addView(actions);
-        String[] labels = {"+ Sender", "Updates", "Sicherung speichern", "Sicherung laden", "Über"};
-        View.OnClickListener[] handlers = {
-                v -> editStation(-1),
-                v -> updater.check(false),
-                v -> backupSave(),
-                v -> backupLoad(),
-                v -> about()};
-        for (int i = 0; i < labels.length; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48));
-            lp.rightMargin = dp(8);
-            actions.addView(button(labels[i], handlers[i]), lp);
-        }
-        root.addView(hs);
-
         TextView ver = text("Version " + Updater.installedVersion(this), 12, TEXT2, false);
         ver.setPadding(dp(4), dp(16), 0, 0);
         root.addView(ver);
-        return scroll;
+
+        // Unten fest: Einstellungen
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setPadding(dp(16), dp(8), dp(16), dp(16));
+        Button settings = button("⚙  Einstellungen", v -> settings());
+        bottom.addView(settings, new LinearLayout.LayoutParams(-1, dp(56)));
+        screen.addView(bottom);
+        return screen;
     }
 
     private int logoRes(Station s) {
@@ -457,7 +463,9 @@ public class MainActivity extends Activity {
                 Store.setTemperature(this, t);
                 weatherView.setText("🌡 " + t);
             } else if (Store.temperature(this) == null) {
-                weatherView.setText("🌡 Temperatur nicht verfügbar");
+                String why = Weather.lastError;
+                weatherView.setText("🌡 Temperatur nicht verfügbar"
+                        + (why != null ? " (" + why + ")" : "") + " – tippen");
             }
         });
     }
@@ -590,6 +598,32 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Laden fehlgeschlagen.", Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    private void settings() {
+        String[] items = {
+                "＋  Sender hinzufügen",
+                "⟳  Nach Updates suchen",
+                "🌡  Temperatur aktualisieren",
+                "💾  Sicherung speichern",
+                "📂  Sicherung laden",
+                "ⓘ  Über Freak Radio"};
+        new AlertDialog.Builder(this)
+                .setTitle("Einstellungen")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0: editStation(-1); break;
+                        case 1: updater.check(false); break;
+                        case 2:
+                            if (!Weather.hasPermission(this)) askPermissions(); else updateWeather();
+                            break;
+                        case 3: backupSave(); break;
+                        case 4: backupLoad(); break;
+                        default: about(); break;
+                    }
+                })
+                .setNegativeButton("Schließen", null)
+                .show();
     }
 
     private void about() {
