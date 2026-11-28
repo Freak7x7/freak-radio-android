@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Java 17 einrichten
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -71,13 +71,6 @@ jobs:
           echo "name=$V" >> "$GITHUB_OUTPUT"
           cp app/build/outputs/apk/debug/app-debug.apk "Freak_Radio_$V.apk"
           "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" verify --print-certs "Freak_Radio_$V.apk"
-
-      - name: APK als Download anbieten
-        uses: actions/upload-artifact@v4
-        with:
-          name: Freak_Radio_${{ steps.version.outputs.name }}_APK
-          path: Freak_Radio_${{ steps.version.outputs.name }}.apk
-          retention-days: 7
 
       - name: Release fuer den Updater veroeffentlichen
         if: github.ref == 'refs/heads/main' && steps.signing.outputs.stable == 'true'
