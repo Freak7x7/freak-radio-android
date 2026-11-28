@@ -409,7 +409,7 @@ public class MainActivity extends Activity {
             if (cover != null) logoView.setImageBitmap(cover);
             else logoView.setImageResource(logoRes(current));
             if (active && song != null && !TextUtils.equals(song, current.name)) {
-                String who = artist == null ? "" : artist.toString().split("  ·  ")[0];
+                String who = artistName(artist);
                 titleView.setText(who.isEmpty() || who.equals(current.name) || song.toString().contains(who)
                         ? song : song + "\n" + who);
             } else {
@@ -521,7 +521,7 @@ public class MainActivity extends Activity {
         saverStation.setText(current == null ? "Freak Radio" : current.name);
         String track = "";
         if (active && song != null && current != null && !TextUtils.equals(song, current.name)) {
-            String who = artist == null ? "" : artist.toString().split("  ·  ")[0];
+            String who = artistName(artist);
             track = who.isEmpty() || who.equals(current.name) || song.toString().contains(who)
                     ? song.toString() : who + " – " + song;
         }
@@ -581,6 +581,14 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Abbrechen", null)
                 .show();
+    }
+
+    /** Interpret aus "1 °C  ·  Interpret" (oder nur "Interpret"). */
+    private static String artistName(CharSequence artist) {
+        if (artist == null) return "";
+        String[] parts = artist.toString().split("  ·  ");
+        String last = parts[parts.length - 1];
+        return last.endsWith("°C") ? "" : last;
     }
 
     // ------------------------------------------------------------------ Wiedergabe

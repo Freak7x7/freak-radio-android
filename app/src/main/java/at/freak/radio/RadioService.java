@@ -233,7 +233,8 @@ public class RadioService extends MediaLibraryService {
 
     private String subtitle(Station s) {
         String first = isSongStation(s) && songArtist != null ? songArtist : s.name;
-        return temperature == null ? first : first + "  ·  " + temperature;
+        // Temperatur vorne, damit sie in Android Auto nie abgeschnitten wird
+        return temperature == null ? first : temperature + "  ·  " + first;
     }
 
     MediaItem item(Station s) {
