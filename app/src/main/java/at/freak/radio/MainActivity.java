@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     private MediaController controller;
     private Updater updater;
 
-    private TextView weatherView, stationView, titleView, statusView;
+    private TextView weatherView, cardTempView, stationView, titleView, statusView;
     private ImageView logoView;
     private Button playButton;
     private LinearLayout stationList;
@@ -239,6 +239,14 @@ public class MainActivity extends Activity {
         infoText.addView(titleView);
         infoText.addView(statusView);
         info.addView(infoText, new LinearLayout.LayoutParams(0, -2, 1));
+        // Temperatur oben rechts in der Karte
+        cardTempView = text("", 24, Color.WHITE, true);
+        cardTempView.setGravity(Gravity.END | Gravity.TOP);
+        cardTempView.setPadding(dp(8), 0, 0, 0);
+        cardTempView.setOnClickListener(v -> updateWeather());
+        LinearLayout.LayoutParams tempLp = new LinearLayout.LayoutParams(-2, -2);
+        tempLp.gravity = Gravity.TOP;
+        info.addView(cardTempView, tempLp);
         now.addView(info);
 
         LinearLayout controls = new LinearLayout(this);
@@ -422,11 +430,11 @@ public class MainActivity extends Activity {
     private void updateWeather() {
         String cached = Store.temperature(this);
         if (!Weather.hasPermission(this)) {
-            weatherView.setText(cached != null ? "🌡 " + cached
-                    : "🌡 Tippen: Standort für Temperatur freigeben");
+            if (cached != null) showTemp(cached);
+            else showWeatherHint("🌡 Tippen: Standort für Temperatur freigeben");
             return;
         }
-        weatherView.setText(cached != null ? "🌡 " + cached : "🌡 Temperatur wird geladen …");
+        if (cached != null) showTemp(cached); else showWeatherHint("🌡 Temperatur wird geladen …");
         new Thread(() -> {
             double[] loc = Weather.location(this);
             if (loc != null) {
@@ -440,20 +448,34 @@ public class MainActivity extends Activity {
                                 ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
                         lm.getCurrentLocation(provider, null, getMainExecutor(), l -> {
                             if (l == null) {
-                                weatherView.setText("🌡 Standort nicht verfügbar");
+                                showWeatherHint("🌡 Standort nicht verfügbar");
                                 return;
                             }
                             Store.setLocation(this, l.getLatitude(), l.getLongitude());
                             new Thread(() -> fetchWeather(l.getLatitude(), l.getLongitude())).start();
                         });
                     } catch (Exception e) {
-                        weatherView.setText("🌡 Standort nicht verfügbar");
+                        showWeatherHint("🌡 Standort nicht verfügbar");
                     }
                 });
             } else {
-                main.post(() -> weatherView.setText("🌡 Standort nicht verfügbar"));
+                main.post(() -> showWeatherHint("🌡 Standort nicht verfügbar"));
             }
         }).start();
+    }
+
+    /** Temperatur in der Karte zeigen; Kopfzeile nur fuer Hinweise nutzen. */
+    private void showTemp(String t) {
+        cardTempView.setText(t == null ? "" : "🌡 " + t);
+        if (t != null) {
+            weatherView.setText("");
+            weatherView.setVisibility(View.GONE);
+        }
+    }
+
+    private void showWeatherHint(String hint) {
+        weatherView.setVisibility(View.VISIBLE);
+        weatherView.setText(hint);
     }
 
     private void fetchWeather(double lat, double lon) {
@@ -461,10 +483,10 @@ public class MainActivity extends Activity {
         main.post(() -> {
             if (t != null) {
                 Store.setTemperature(this, t);
-                weatherView.setText("🌡 " + t);
+                showTemp(t);
             } else if (Store.temperature(this) == null) {
                 String why = Weather.lastError;
-                weatherView.setText("🌡 Temperatur nicht verfügbar"
+                showWeatherHint("🌡 Temperatur nicht verfügbar"
                         + (why != null ? " (" + why + ")" : "") + " – tippen");
             }
         });
