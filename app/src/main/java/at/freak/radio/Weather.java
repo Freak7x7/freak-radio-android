@@ -112,26 +112,26 @@ public final class Weather {
     /** Short German description of the WMO weather code. */
     static String describe(int code, boolean day) {
         switch (code) {
-            case 0: return day ? "Sonnig" : "Klar";
-            case 1: return day ? "Heiter" : "Fast klar";
-            case 2: return "Teils bewölkt";
-            case 3: return "Bewölkt";
-            case 45: case 48: return "Nebel";
-            case 51: case 53: case 55: return "Nieselregen";
-            case 56: case 57: return "Gefrierender Niesel";
-            case 61: return "Leichter Regen";
-            case 63: return "Regen";
-            case 65: return "Starker Regen";
-            case 66: case 67: return "Glatteisregen";
-            case 71: return "Leichter Schneefall";
-            case 73: return "Schneefall";
-            case 75: return "Starker Schneefall";
-            case 77: return "Schneegriesel";
-            case 80: case 81: return "Regenschauer";
-            case 82: return "Starke Regenschauer";
-            case 85: case 86: return "Schneeschauer";
-            case 95: return "Gewitter";
-            case 96: case 99: return "Gewitter mit Hagel";
+            case 0: return day ? Lang.t("Sonnig") : Lang.t("Klar");
+            case 1: return day ? Lang.t("Heiter") : Lang.t("Fast klar");
+            case 2: return Lang.t("Teils bewölkt");
+            case 3: return Lang.t("Bewölkt");
+            case 45: case 48: return Lang.t("Nebel");
+            case 51: case 53: case 55: return Lang.t("Nieselregen");
+            case 56: case 57: return Lang.t("Gefrierender Niesel");
+            case 61: return Lang.t("Leichter Regen");
+            case 63: return Lang.t("Regen");
+            case 65: return Lang.t("Starker Regen");
+            case 66: case 67: return Lang.t("Glatteisregen");
+            case 71: return Lang.t("Leichter Schneefall");
+            case 73: return Lang.t("Schneefall");
+            case 75: return Lang.t("Starker Schneefall");
+            case 77: return Lang.t("Schneegriesel");
+            case 80: case 81: return Lang.t("Regenschauer");
+            case 82: return Lang.t("Starke Regenschauer");
+            case 85: case 86: return Lang.t("Schneeschauer");
+            case 95: return Lang.t("Gewitter");
+            case 96: case 99: return Lang.t("Gewitter mit Hagel");
             default: return "";
         }
     }
@@ -235,7 +235,7 @@ public final class Weather {
             }
             return readAll(con.getInputStream());
         } catch (java.net.UnknownHostException e) {
-            lastError = "kein Internet";
+            lastError = Lang.t("kein Internet");
             return null;
         } catch (Exception e) {
             lastError = e.getClass().getSimpleName();

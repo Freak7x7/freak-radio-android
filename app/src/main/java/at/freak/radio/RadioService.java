@@ -85,6 +85,7 @@ public class RadioService extends MediaLibraryService {
     @Override
     public void onCreate() {
         super.onCreate();
+        Lang.init(this);
         temperature = Store.temperature(this);
 
         AudioAttributes attrs = new AudioAttributes.Builder()

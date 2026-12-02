@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Lang.init(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         FrameLayout frame = new FrameLayout(this);
@@ -312,14 +313,14 @@ public class MainActivity extends Activity {
         now.addView(controls);
 
         // Sender
-        TextView label = text("Sender", 17, Color.WHITE, true);
+        TextView label = text(Lang.t("Sender"), 17, Color.WHITE, true);
         label.setPadding(dp(4), dp(20), 0, dp(8));
         root.addView(label);
         stationList = new LinearLayout(this);
         stationList.setOrientation(LinearLayout.VERTICAL);
         root.addView(stationList);
 
-        TextView hint = text("Lange drücken: Sender bearbeiten, verschieben oder löschen", 12,
+        TextView hint = text(Lang.t("Lange drücken: Sender bearbeiten, verschieben oder löschen"), 12,
                 TEXT2, false);
         hint.setPadding(dp(4), dp(6), 0, 0);
         root.addView(hint);
@@ -331,7 +332,7 @@ public class MainActivity extends Activity {
         // Unten fest: Einstellungen
         LinearLayout bottom = new LinearLayout(this);
         bottom.setPadding(dp(16), dp(8), dp(16), dp(16));
-        Button settings = button("⚙  Einstellungen", v -> settings());
+        Button settings = button(Lang.t("⚙  Einstellungen"), v -> settings());
         bottom.addView(settings, new LinearLayout.LayoutParams(-1, dp(56)));
         screen.addView(bottom);
         return screen;
@@ -413,10 +414,10 @@ public class MainActivity extends Activity {
                 titleView.setText(who.isEmpty() || who.equals(current.name) || song.toString().contains(who)
                         ? song : song + "\n" + who);
             } else {
-                titleView.setText(active ? "Live" : "Bereit");
+                titleView.setText(active ? "Live" : Lang.t("Bereit"));
             }
         }
-        statusView.setText(buffering ? "Verbinde …" : (active ? "● Läuft" : ""));
+        statusView.setText(buffering ? Lang.t("Verbinde …") : (active ? Lang.t("● Läuft") : ""));
         updateSaverContent(current, active, song, artist, art);
         // Waehrend der Wiedergabe Bildschirm anlassen, damit der Schoner laufen kann
         if (active && Store.saverDelay(this) > 0) {
@@ -461,7 +462,7 @@ public class MainActivity extends Activity {
         saverBox.addView(saverTrack, new LinearLayout.LayoutParams(dp(280), -2));
         saverBox.addView(saverTemp);
         saverView.addView(saverBox, new FrameLayout.LayoutParams(-2, -2));
-        saverHint = text("Taste drücken oder Bildschirm berühren", 13, Color.GRAY, false);
+        saverHint = text(Lang.t("Taste drücken oder Bildschirm berühren"), 13, Color.GRAY, false);
         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintLp.bottomMargin = dp(32);
@@ -562,7 +563,7 @@ public class MainActivity extends Activity {
     }
 
     private String saverLabel(int sec) {
-        return sec == 0 ? "Aus" : sec + " Sekunden";
+        return sec == 0 ? Lang.t("Aus") : Lang.f("%d Sekunden", sec);
     }
 
     private void chooseSaverDelay() {
@@ -580,7 +581,7 @@ public class MainActivity extends Activity {
                     scheduleSaver();
                     refresh();
                 })
-                .setNegativeButton("Abbrechen", null)
+                .setNegativeButton(Lang.t("Abbrechen"), null)
                 .show();
     }
 
@@ -596,7 +597,7 @@ public class MainActivity extends Activity {
 
     private void playIndex(int index) {
         if (controller == null) {
-            Toast.makeText(this, "Player startet noch …", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Lang.t("Player startet noch …"), Toast.LENGTH_SHORT).show();
             return;
         }
         List<Station> list = Store.stations(this);
@@ -658,10 +659,10 @@ public class MainActivity extends Activity {
         String cached = Store.temperature(this);
         if (!Weather.hasPermission(this)) {
             if (cached != null) showTemp(cached);
-            else showWeatherHint("🌡 Tippen: Standort für Temperatur freigeben");
+            else showWeatherHint(Lang.t("🌡 Tippen: Standort für Temperatur freigeben"));
             return;
         }
-        if (cached != null) showTemp(cached); else showWeatherHint("🌡 Temperatur wird geladen …");
+        if (cached != null) showTemp(cached); else showWeatherHint(Lang.t("🌡 Temperatur wird geladen …"));
         new Thread(() -> {
             double[] loc = Weather.location(this);
             if (loc != null) {
@@ -675,18 +676,18 @@ public class MainActivity extends Activity {
                                 ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
                         lm.getCurrentLocation(provider, null, getMainExecutor(), l -> {
                             if (l == null) {
-                                showWeatherHint("🌡 Standort nicht verfügbar");
+                                showWeatherHint(Lang.t("🌡 Standort nicht verfügbar"));
                                 return;
                             }
                             Store.setLocation(this, l.getLatitude(), l.getLongitude());
                             new Thread(() -> fetchWeather(l.getLatitude(), l.getLongitude())).start();
                         });
                     } catch (Exception e) {
-                        showWeatherHint("🌡 Standort nicht verfügbar");
+                        showWeatherHint(Lang.t("🌡 Standort nicht verfügbar"));
                     }
                 });
             } else {
-                main.post(() -> showWeatherHint("🌡 Standort nicht verfügbar"));
+                main.post(() -> showWeatherHint(Lang.t("🌡 Standort nicht verfügbar")));
             }
         }).start();
     }
@@ -745,8 +746,8 @@ public class MainActivity extends Activity {
                 showTemp(t);
             } else if (Store.temperature(this) == null) {
                 String why = Weather.lastError;
-                showWeatherHint("🌡 Temperatur nicht verfügbar"
-                        + (why != null ? " (" + why + ")" : "") + " – tippen");
+                showWeatherHint(Lang.t("🌡 Temperatur nicht verfügbar")
+                        + (why != null ? " (" + why + ")" : "") + Lang.t(" – tippen"));
             }
         });
     }
@@ -756,7 +757,7 @@ public class MainActivity extends Activity {
     private void stationMenu(int index) {
         List<Station> list = Store.stations(this);
         if (index < 0 || index >= list.size()) return;
-        String[] items = {"Bearbeiten", "Nach oben", "Nach unten", "Löschen"};
+        String[] items = {Lang.t("Bearbeiten"), Lang.t("Nach oben"), Lang.t("Nach unten"), Lang.t("Löschen")};
         new AlertDialog.Builder(this)
                 .setTitle(list.get(index).name)
                 .setItems(items, (d, which) -> {
@@ -770,7 +771,7 @@ public class MainActivity extends Activity {
                         l.add(index + 1, l.remove(index));
                     } else if (which == 3) {
                         if (l.size() <= 1) {
-                            Toast.makeText(this, "Mindestens ein Sender muss bleiben.",
+                            Toast.makeText(this, Lang.t("Mindestens ein Sender muss bleiben."),
                                     Toast.LENGTH_SHORT).show();
                             return;
                         }
@@ -804,13 +805,13 @@ public class MainActivity extends Activity {
         box.addView(name);
         box.addView(url);
         new AlertDialog.Builder(this)
-                .setTitle(old == null ? "Sender hinzufügen" : "Sender bearbeiten")
+                .setTitle(old == null ? Lang.t("Sender hinzufügen") : Lang.t("Sender bearbeiten"))
                 .setView(box)
-                .setPositiveButton("Speichern", (d, w) -> {
+                .setPositiveButton(Lang.t("Speichern"), (d, w) -> {
                     String n = name.getText().toString().trim();
                     String u = url.getText().toString().trim();
                     if (!u.startsWith("http://") && !u.startsWith("https://")) {
-                        Toast.makeText(this, "Bitte eine Adresse mit http:// oder https:// eingeben.",
+                        Toast.makeText(this, Lang.t("Bitte eine Adresse mit http:// oder https:// eingeben."),
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
@@ -824,7 +825,7 @@ public class MainActivity extends Activity {
                     Store.saveStations(this, l);
                     rebuildStations();
                 })
-                .setNegativeButton("Abbrechen", null)
+                .setNegativeButton(Lang.t("Abbrechen"), null)
                 .show();
     }
 
@@ -838,7 +839,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(i, REQ_BACKUP_SAVE);
         } catch (Exception e) {
-            Toast.makeText(this, "Dateiauswahl nicht verfügbar.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.t("Dateiauswahl nicht verfügbar."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -849,7 +850,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(i, REQ_BACKUP_LOAD);
         } catch (Exception e) {
-            Toast.makeText(this, "Dateiauswahl nicht verfügbar.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.t("Dateiauswahl nicht verfügbar."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -861,36 +862,37 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_BACKUP_SAVE) {
             try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                 out.write(Store.backupJson(this).getBytes(StandardCharsets.UTF_8));
-                Toast.makeText(this, "Sicherung gespeichert.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Lang.t("Sicherung gespeichert."), Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
-                Toast.makeText(this, "Speichern fehlgeschlagen.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t("Speichern fehlgeschlagen."), Toast.LENGTH_LONG).show();
             }
         } else if (requestCode == REQ_BACKUP_LOAD) {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 List<Station> list = Store.parse(Weather.readAll(in));
                 if (list.isEmpty()) {
-                    Toast.makeText(this, "Keine Sender in der Datei gefunden.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, Lang.t("Keine Sender in der Datei gefunden."), Toast.LENGTH_LONG).show();
                     return;
                 }
                 Store.saveStations(this, list);
                 rebuildStations();
-                Toast.makeText(this, list.size() + " Sender geladen.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, list.size() + Lang.t(" Sender geladen."), Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
-                Toast.makeText(this, "Laden fehlgeschlagen.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t("Laden fehlgeschlagen."), Toast.LENGTH_LONG).show();
             }
         }
     }
 
     private void settings() {
         String[] items = {
-                "＋  Sender hinzufügen",
-                "⟳  Nach Updates suchen",
-                "🌡  Temperatur aktualisieren",
-                "🖥  Bildschirmschoner: " + saverLabel(Store.saverDelay(this)),
-                "🖥  Bildschirmschoner starten",
-                "💾  Sicherung speichern",
-                "📂  Sicherung laden",
-                "ⓘ  Über Freak4all Radio"};
+                Lang.t("＋  Sender hinzufügen"),
+                Lang.t("⟳  Nach Updates suchen"),
+                Lang.t("🌡  Temperatur aktualisieren"),
+                Lang.t("🖥  Bildschirmschoner: ") + saverLabel(Store.saverDelay(this)),
+                Lang.t("🖥  Bildschirmschoner starten"),
+                Lang.t("💾  Sicherung speichern"),
+                Lang.t("📂  Sicherung laden"),
+                Lang.t("ⓘ  Über Freak4all Radio"),
+                "🌐  Sprache / Language: " + Lang.name()};
         new AlertDialog.Builder(this)
                 .setTitle("Einstellungen")
                 .setItems(items, (d, which) -> {
@@ -904,10 +906,25 @@ public class MainActivity extends Activity {
                         case 4: main.postDelayed(this::showSaver, 300); break;
                         case 5: backupSave(); break;
                         case 6: backupLoad(); break;
-                        default: about(); break;
+                        case 7: about(); break;
+                        default: chooseLanguage(); break;
                     }
                 })
-                .setNegativeButton("Schließen", null)
+                .setNegativeButton(Lang.t("Schließen"), null)
+                .show();
+    }
+
+    /** Deutsch / English; the screen is rebuilt in the new language. */
+    private void chooseLanguage() {
+        new AlertDialog.Builder(this)
+                .setTitle("Sprache / Language")
+                .setSingleChoiceItems(new String[]{"Deutsch", "English"}, Lang.english ? 1 : 0, (d, which) -> {
+                    d.dismiss();
+                    if ((which == 1) == Lang.english) return;
+                    Lang.set(this, which == 1);
+                    recreate();
+                })
+                .setNegativeButton(Lang.t("Abbrechen"), null)
                 .show();
     }
 
@@ -915,9 +932,9 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Über Freak4all Radio")
                 .setMessage("Freak4all Radio " + Updater.installedVersion(this)
-                        + "\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin."
-                        + "\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte."
-                        + "\nTemperatur: Open-Meteo.com (Standort ungefähr)."
+                        + Lang.t("\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin.")
+                        + Lang.t("\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte.")
+                        + Lang.t("\nTemperatur: Open-Meteo.com (Standort ungefähr).")
                         + "\nUpdates: github.com/" + Updater.REPO)
                 .setPositiveButton("OK", null)
                 .show();

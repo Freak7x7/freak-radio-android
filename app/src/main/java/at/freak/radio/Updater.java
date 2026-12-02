@@ -60,7 +60,7 @@ final class Updater {
 
     /** @param silent true = nur melden, wenn es wirklich ein Update gibt (App-Start). */
     void check(boolean silent) {
-        if (!silent) Toast.makeText(activity, "Suche nach Updates …", Toast.LENGTH_SHORT).show();
+        if (!silent) Toast.makeText(activity, Lang.t("Suche nach Updates …"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = null;
             String tag = null, notes = "", apkUrl = null;
@@ -73,9 +73,9 @@ final class Updater {
                 con.setRequestProperty("User-Agent", "FreakRadioAndroid");
                 int code = con.getResponseCode();
                 if (code == 404) {
-                    error = "Noch keine Version auf GitHub veröffentlicht.";
+                    error = Lang.t("Noch keine Version auf GitHub veröffentlicht.");
                 } else if (code != 200) {
-                    error = "GitHub antwortet nicht (Fehler " + code + ").";
+                    error = Lang.t("GitHub antwortet nicht (Fehler ") + code + ").";
                 } else {
                     JSONObject o = new JSONObject(Weather.readAll(con.getInputStream()));
                     tag = o.optString("tag_name", "");
@@ -90,10 +90,10 @@ final class Updater {
                             }
                         }
                     }
-                    if (apkUrl == null) error = "Die neueste Version enthält keine APK.";
+                    if (apkUrl == null) error = Lang.t("Die neueste Version enthält keine APK.");
                 }
             } catch (Exception e) {
-                error = "Keine Verbindung zu GitHub.";
+                error = Lang.t("Keine Verbindung zu GitHub.");
             } finally {
                 if (con != null) con.disconnect();
             }
@@ -107,18 +107,18 @@ final class Updater {
                 String current = installedVersion(activity);
                 if (compare(fTag, current) <= 0) {
                     if (!silent) {
-                        Toast.makeText(activity, "Freak4all Radio " + current + " ist aktuell.",
+                        Toast.makeText(activity, "Freak4all Radio " + current + Lang.t(" ist aktuell."),
                                 Toast.LENGTH_LONG).show();
                     }
                     return;
                 }
-                String msg = "Installiert: " + current + "\nNeu: " + fTag.replaceFirst("^v", "");
+                String msg = Lang.t("Installiert: ") + current + Lang.t("\nNeu: ") + fTag.replaceFirst("^v", "");
                 if (!fNotes.trim().isEmpty()) msg += "\n\n" + fNotes.trim();
                 new AlertDialog.Builder(activity)
-                        .setTitle("Update verfügbar")
+                        .setTitle(Lang.t("Update verfügbar"))
                         .setMessage(msg)
-                        .setPositiveButton("Jetzt installieren", (d, w) -> download(fUrl))
-                        .setNegativeButton("Später", null)
+                        .setPositiveButton(Lang.t("Jetzt installieren"), (d, w) -> download(fUrl))
+                        .setNegativeButton(Lang.t("Später"), null)
                         .show();
             });
         }).start();
@@ -130,7 +130,7 @@ final class Updater {
         int pad = (int) (20 * activity.getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad, pad, pad);
         TextView label = new TextView(activity);
-        label.setText("Lade Update …");
+        label.setText(Lang.t("Lade Update …"));
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         box.addView(label);
@@ -193,7 +193,7 @@ final class Updater {
             main.post(() -> {
                 dlg.dismiss();
                 if (!fOk) {
-                    Toast.makeText(activity, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, Lang.t("Download fehlgeschlagen."), Toast.LENGTH_LONG).show();
                     return;
                 }
                 pendingApk = apk;
@@ -208,13 +208,13 @@ final class Updater {
         if (Build.VERSION.SDK_INT >= 26
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
-                    .setTitle("Installation erlauben")
-                    .setMessage("Bitte im nächsten Fenster „Aus dieser Quelle zulassen“ "
-                            + "einschalten und dann zurück zu Freak4all Radio gehen.")
-                    .setPositiveButton("Weiter", (d, w) -> activity.startActivity(
+                    .setTitle(Lang.t("Installation erlauben"))
+                    .setMessage(Lang.t("Bitte im nächsten Fenster „Aus dieser Quelle zulassen“ ")
+                            + Lang.t("einschalten und dann zurück zu Freak4all Radio gehen."))
+                    .setPositiveButton(Lang.t("Weiter"), (d, w) -> activity.startActivity(
                             new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + activity.getPackageName()))))
-                    .setNegativeButton("Abbrechen", (d, w) -> pendingApk = null)
+                    .setNegativeButton(Lang.t("Abbrechen"), (d, w) -> pendingApk = null)
                     .show();
             return;
         }
