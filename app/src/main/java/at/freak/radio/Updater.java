@@ -107,7 +107,7 @@ final class Updater {
                 String current = installedVersion(activity);
                 if (compare(fTag, current) <= 0) {
                     if (!silent) {
-                        Toast.makeText(activity, "Freak Radio " + current + " ist aktuell.",
+                        Toast.makeText(activity, "Freak4all Radio " + current + " ist aktuell.",
                                 Toast.LENGTH_LONG).show();
                     }
                     return;
@@ -136,7 +136,7 @@ final class Updater {
         box.addView(label);
         box.addView(bar);
         AlertDialog dlg = new AlertDialog.Builder(activity)
-                .setTitle("Freak Radio Update")
+                .setTitle("Freak4all Radio Update")
                 .setView(box)
                 .setCancelable(false)
                 .show();
@@ -210,7 +210,7 @@ final class Updater {
             new AlertDialog.Builder(activity)
                     .setTitle("Installation erlauben")
                     .setMessage("Bitte im nächsten Fenster „Aus dieser Quelle zulassen“ "
-                            + "einschalten und dann zurück zu Freak Radio gehen.")
+                            + "einschalten und dann zurück zu Freak4all Radio gehen.")
                     .setPositiveButton("Weiter", (d, w) -> activity.startActivity(
                             new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + activity.getPackageName()))))

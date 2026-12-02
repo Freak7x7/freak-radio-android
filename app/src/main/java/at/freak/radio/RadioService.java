@@ -329,7 +329,7 @@ public class RadioService extends MediaLibraryService {
             MediaItem root = new MediaItem.Builder()
                     .setMediaId(ROOT_ID)
                     .setMediaMetadata(new MediaMetadata.Builder()
-                            .setTitle("Freak Radio")
+                            .setTitle("Freak4all Radio")
                             .setIsBrowsable(true)
                             .setIsPlayable(false)
                             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS)

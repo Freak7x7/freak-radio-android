@@ -1,4 +1,4 @@
-# Freak Radio für Android
+# Freak4all Radio für Android (früher Freak Radio)
 
 Android-Version nach dem Freak-Radio-Dreambox-Plugin. Läuft auf Handy, Android TV und **Android Auto**.
 
