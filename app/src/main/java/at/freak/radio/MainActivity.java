@@ -528,7 +528,8 @@ public class MainActivity extends Activity {
         saverTrack.setText(track);
         saverTrack.setVisibility(track.isEmpty() ? View.GONE : View.VISIBLE);
         String t = Store.temperature(this);
-        saverTemp.setText(t == null ? "" : "🌡 " + t);
+        saverTemp.setText(t == null ? "" : weatherText(t, false));
+        setWeatherIcon(saverTemp, t == null ? 0 : 22);
     }
 
     @Override
@@ -692,11 +693,40 @@ public class MainActivity extends Activity {
 
     /** Temperatur in der Karte zeigen; Kopfzeile nur fuer Hinweise nutzen. */
     private void showTemp(String t) {
-        cardTempView.setText(t == null ? "" : "🌡 " + t);
+        cardTempView.setText(t == null ? "" : weatherText(t, true));
+        setWeatherIcon(cardTempView, t == null ? 0 : 26);
         if (t != null) {
             weatherView.setText("");
             weatherView.setVisibility(View.GONE);
         }
+    }
+
+    /** "-9 °C" mit kurzer Beschreibung ("Nebel"); ohne Wettercode wie bisher mit Thermometer. */
+    private CharSequence weatherText(String t, boolean twoLines) {
+        int code = Store.weatherCode(this);
+        String words = code < 0 ? "" : Weather.describe(code, Store.weatherDay(this));
+        if (code < 0) return "🌡 " + t;
+        if (words.isEmpty()) return t;
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(t);
+        b.append(twoLines ? "\n" : "  ·  ");
+        int from = b.length();
+        b.append(words);
+        if (twoLines) b.setSpan(new android.text.style.RelativeSizeSpan(0.55f), from, b.length(), 0);
+        b.setSpan(new android.text.style.ForegroundColorSpan(TEXT2), from, b.length(), 0);
+        return b;
+    }
+
+    /** Selbst gezeichnetes Wettersymbol links neben der Temperatur (0 = keins). */
+    private void setWeatherIcon(TextView view, int sizeDp) {
+        int code = Store.weatherCode(this);
+        if (sizeDp <= 0 || code < 0) {
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null);
+            return;
+        }
+        android.graphics.drawable.BitmapDrawable icon = new android.graphics.drawable.BitmapDrawable(
+                getResources(), Weather.icon(code, Store.weatherDay(this), dp(sizeDp)));
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+        view.setCompoundDrawablePadding(dp(6));
     }
 
     private void showWeatherHint(String hint) {
@@ -706,8 +736,11 @@ public class MainActivity extends Activity {
 
     private void fetchWeather(double lat, double lon) {
         String t = Weather.fetch(lat, lon);
+        int code = Weather.lastCode;
+        boolean day = Weather.lastDay;
         main.post(() -> {
             if (t != null) {
+                Store.setWeatherCode(this, code, day);
                 Store.setTemperature(this, t);
                 showTemp(t);
             } else if (Store.temperature(this) == null) {

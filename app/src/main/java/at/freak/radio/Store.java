@@ -124,6 +124,15 @@ public final class Store {
 
     static void setSaverDelay(Context c, int sec) { prefs(c).edit().putInt(KEY_SAVER, sec).apply(); }
 
+    /** Wettercode (WMO) und Tag/Nacht zur Temperatur; -1 = unbekannt. */
+    static void setWeatherCode(Context c, int code, boolean day) {
+        prefs(c).edit().putInt("weather_code", code).putBoolean("weather_day", day).apply();
+    }
+
+    static int weatherCode(Context c) { return prefs(c).getInt("weather_code", -1); }
+
+    static boolean weatherDay(Context c) { return prefs(c).getBoolean("weather_day", true); }
+
     static void setTemperature(Context c, String text) {
         prefs(c).edit().putString(KEY_TEMP, text)
                 .putLong(KEY_TEMP_TIME, System.currentTimeMillis()).apply();
