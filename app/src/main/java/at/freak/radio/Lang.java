@@ -79,10 +79,10 @@ final class Lang {
         e("🖥  Bildschirmschoner starten", "🖥  Start screensaver");
         e("💾  Sicherung speichern", "💾  Save backup");
         e("📂  Sicherung laden", "📂  Load backup");
-        e("ⓘ  Über Freak4all Radio", "ⓘ  About Freak4all Radio");
+        e("ⓘ  Über Freak Radio", "ⓘ  About Freak Radio");
         e("Einstellungen", "Settings");
         e("Schließen", "Close");
-        e("Über Freak4all Radio", "About Freak4all Radio");
+        e("Über Freak Radio", "About Freak Radio");
         e("\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin.", "\n\nAndroid version of the Freak Radio Dreambox plugin.");
         e("\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte.", "\n\nAndroid Auto: station, title, logo and temperature in the media card.");
         e("\nTemperatur: Open-Meteo.com (Standort ungefähr).", "\nTemperature: Open-Meteo.com (approximate location).");
@@ -101,7 +101,7 @@ final class Lang {
         e("Download fehlgeschlagen.", "Download failed.");
         e("Installation erlauben", "Allow installation");
         e("Bitte im nächsten Fenster „Aus dieser Quelle zulassen“ ", "In the next window please turn on “Allow from this source” ");
-        e("einschalten und dann zurück zu Freak4all Radio gehen.", "and then return to Freak4all Radio.");
+        e("einschalten und dann zurück zu Freak Radio gehen.", "and then return to Freak Radio.");
         e("Weiter", "Continue");
         e("Sonnig", "Sunny");
         e("Klar", "Clear");

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- App icon for every launcher (Android 8+, phone, Fire TV, Google TV): the Freak Player rooster
+     holding the radio, no lettering, light background. Adaptive: each launcher cuts its own shape
+     (round, rounded square, square) – nothing is cut off. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_bg" />
-    <foreground android:drawable="@drawable/ic_launcher_fg" />
+    <foreground android:drawable="@drawable/freak_radio_icon_fg" />
 </adaptive-icon>

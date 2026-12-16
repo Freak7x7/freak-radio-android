@@ -20,7 +20,7 @@
         android:allowBackup="false"
         android:banner="@drawable/freak_radio_banner"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
@@ -45,12 +45,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Fire TV / Android TV: own tile (black, white name); the phone icon stays as it is -->
+        <!-- Fire TV / Android TV: same rooster icon as on the phone (round on Google TV), own banner -->
         <activity-alias
             android:name=".TvLauncher"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:icon="@drawable/freak_radio_tv_icon"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:banner="@drawable/freak_radio_banner"
             android:label="@string/app_name">
             <intent-filter>

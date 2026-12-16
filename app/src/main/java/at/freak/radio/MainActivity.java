@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
         LinearLayout headText = new LinearLayout(this);
         headText.setOrientation(LinearLayout.VERTICAL);
         headText.setPadding(dp(12), 0, 0, 0);
-        headText.addView(text("Freak4all Radio", 24, Color.WHITE, true));
+        headText.addView(text("Freak Radio", 24, Color.WHITE, true));
         weatherView = text("", 15, TEXT2, false);
         weatherView.setOnClickListener(v -> {
             if (!Weather.hasPermission(this)) askPermissions(); else updateWeather();
@@ -519,7 +519,7 @@ public class MainActivity extends Activity {
         if (cover != null) saverImage.setImageBitmap(cover);
         else if (current != null) saverImage.setImageResource(logoRes(current));
         else saverImage.setImageResource(R.drawable.radio_rooster);
-        saverStation.setText(current == null ? "Freak4all Radio" : current.name);
+        saverStation.setText(current == null ? "Freak Radio" : current.name);
         String track = "";
         if (active && song != null && current != null && !TextUtils.equals(song, current.name)) {
             String who = artistName(artist);
@@ -891,7 +891,7 @@ public class MainActivity extends Activity {
                 Lang.t("🖥  Bildschirmschoner starten"),
                 Lang.t("💾  Sicherung speichern"),
                 Lang.t("📂  Sicherung laden"),
-                Lang.t("ⓘ  Über Freak4all Radio"),
+                Lang.t("ⓘ  Über Freak Radio"),
                 "🌐  Sprache / Language: " + Lang.name()};
         new AlertDialog.Builder(this)
                 .setTitle("Einstellungen")
@@ -930,8 +930,8 @@ public class MainActivity extends Activity {
 
     private void about() {
         new AlertDialog.Builder(this)
-                .setTitle("Über Freak4all Radio")
-                .setMessage("Freak4all Radio " + Updater.installedVersion(this)
+                .setTitle("Über Freak Radio")
+                .setMessage("Freak Radio " + Updater.installedVersion(this)
                         + Lang.t("\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin.")
                         + Lang.t("\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte.")
                         + Lang.t("\nTemperatur: Open-Meteo.com (Standort ungefähr).")
