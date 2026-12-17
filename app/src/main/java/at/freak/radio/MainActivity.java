@@ -170,6 +170,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        // Left with Zurück (the app is closed, not just in the background): the radio stops.
+        // Home key and screen off keep it playing; recreate() (language, colour) does not count.
+        if (isFinishing() && !isChangingConfigurations() && controller != null) {
+            controller.pause();
+            controller.stop();
+        }
         if (controller != null) controller.removeListener(playerListener);
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null;

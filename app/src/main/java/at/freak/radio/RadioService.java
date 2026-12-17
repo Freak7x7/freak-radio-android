@@ -147,9 +147,12 @@ public class RadioService extends MediaLibraryService {
 
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
-        if (player == null || !player.getPlayWhenReady() || player.getMediaItemCount() == 0) {
-            stopSelf();
+        // App swiped away: the radio stops too (0.3.6). With the Home key it keeps playing.
+        if (player != null) {
+            player.setPlayWhenReady(false);
+            player.stop();
         }
+        stopSelf();
     }
 
     @Override
