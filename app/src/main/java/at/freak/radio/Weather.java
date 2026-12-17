@@ -211,7 +211,17 @@ public final class Weather {
         c.drawPath(moon, paint(0xFFFFE082));
     }
 
+    /** Light colour scheme: white clouds get a grey outline so they stay visible. */
+    static volatile boolean onLight;
+
     private static void cloud(Canvas c, float u, float base, int color) {
+        if (onLight) {
+            Paint edge = paint(0xFF78909C);
+            float g = 0.7f;
+            c.drawRoundRect(new RectF((4 - g) * u, (base - 1 - g) * u, (21 + g) * u, (base + 4.5f + g) * u), 3.4f * u, 3.4f * u, edge);
+            c.drawCircle(9 * u, (base - 0.5f) * u, (4f + g) * u, edge);
+            c.drawCircle(14.5f * u, (base - 2.2f) * u, (5.2f + g) * u, edge);
+        }
         Paint p = paint(color);
         c.drawRoundRect(new RectF(4 * u, (base - 1) * u, 21 * u, (base + 4.5f) * u), 2.8f * u, 2.8f * u, p);
         c.drawCircle(9 * u, (base - 0.5f) * u, 4f * u, p);
