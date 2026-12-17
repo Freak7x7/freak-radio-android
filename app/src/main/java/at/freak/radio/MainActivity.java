@@ -259,7 +259,7 @@ public class MainActivity extends Activity {
         rooster.setAdjustViewBounds(true);
         rooster.setScaleType(ImageView.ScaleType.FIT_START);
         rooster.setContentDescription("Freak Radio " + Updater.installedVersion(this));
-        head.addView(rooster, new LinearLayout.LayoutParams(-2, dp(52)));   // lettering about as large as "Freak Radio" was
+        head.addView(rooster, new LinearLayout.LayoutParams(-2, dp(72)));   // like the Freak Player logo
         LinearLayout headText = new LinearLayout(this);
         headText.setOrientation(LinearLayout.VERTICAL);
         headText.setPadding(dp(12), 0, 0, 0);
@@ -462,7 +462,7 @@ public class MainActivity extends Activity {
         saverLogo.setImageBitmap(wideLogo());
         saverLogo.setAdjustViewBounds(true);
         saverLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams saverLogoLp = new LinearLayout.LayoutParams(-2, dp(43));
+        LinearLayout.LayoutParams saverLogoLp = new LinearLayout.LayoutParams(-2, dp(58));
         saverLogoLp.bottomMargin = dp(12);
         saverBox.addView(saverLogo, saverLogoLp);
         saverImage = new ImageView(this);
@@ -912,10 +912,10 @@ public class MainActivity extends Activity {
                 "💾  " + Lang.t("Sicherung speichern"),
                 "♻  " + Lang.t("Sicherung wiederherstellen"),
                 "▶  " + Lang.t("Bildschirmschoner jetzt starten"),
-                "⬇  " + Lang.t("Nach Update suchen") + "  ·  " + Updater.installedVersion(this),
-                "ⓘ  " + Lang.t("Über Freak Radio"),
                 "🌐  Sprache / Language: " + Lang.name(),
-                "🎨  " + Lang.t("Farbe: ") + themeName(theme())};
+                "🎨  " + Lang.t("Farbe: ") + themeName(theme()),
+                "⬇  " + Lang.t("Nach Update suchen") + "  ·  " + Updater.installedVersion(this),
+                "ⓘ  " + Lang.t("Über Freak Radio")};
         menuList(Lang.t("Freak Radio – Einstellungen"), items, -1, which -> {
             switch (which) {
                 case 0: editStation(-1); break;
@@ -936,10 +936,10 @@ public class MainActivity extends Activity {
                 case 5: backupSave(); break;
                 case 6: backupLoad(); break;
                 case 7: main.postDelayed(this::showSaver, 300); break;
-                case 8: updater.check(false); break;
-                case 9: about(); break;
-                case 10: chooseLanguage(); break;
-                default: chooseTheme(); break;
+                case 8: chooseLanguage(); break;
+                case 9: chooseTheme(); break;
+                case 10: updater.check(false); break;
+                default: about(); break;
             }
         });
     }
@@ -997,13 +997,13 @@ public class MainActivity extends Activity {
         Bitmap base = BitmapFactory.decodeResource(getResources(),
                 light() ? R.drawable.freak_radio_wide_light : R.drawable.freak_radio_wide_dark);
         Bitmap out = base.copy(Bitmap.Config.ARGB_8888, true);
-        float scale = out.getWidth() / 528f;   // picture made at 528 x 196
+        float scale = out.getWidth() / 640f;   // picture made at 640 x 287, like the Freak Player logo
         android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
-        paint.setTextSize(34 * scale);
+        paint.setTextSize(46 * scale);
         paint.setTextAlign(android.graphics.Paint.Align.CENTER);
         paint.setColor(light() ? Color.rgb(110, 116, 128) : Color.rgb(201, 205, 211));
-        new android.graphics.Canvas(out).drawText(Updater.installedVersion(this), 348 * scale, 183 * scale, paint);
+        new android.graphics.Canvas(out).drawText(Updater.installedVersion(this), 451 * scale, 258 * scale, paint);
         return out;
     }
 
@@ -1123,11 +1123,22 @@ public class MainActivity extends Activity {
                     label = item.substring(0, split).trim();
                     value = item.substring(split + (item.startsWith("  ·  ", split) ? 5 : 2)).trim();
                 }
-                if (checkedNow[0] >= 0) label = (position == checkedNow[0] ? "✓  " : "     ") + label;
+                String icon = "";
+                int gapAt = label.indexOf("  ");
+                if (gapAt > 0 && gapAt <= 3 && !Character.isLetterOrDigit(label.charAt(0))) {
+                    icon = label.substring(0, gapAt);
+                    label = label.substring(gapAt).trim();
+                }
+                if (checkedNow[0] >= 0) icon = position == checkedNow[0] ? "✓" : "";
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setBaselineAligned(false);
                 row.setPadding(dp(12), 0, dp(12), 0);
+                // symbol in its own column: emoji are taller and pushed the name above the value
+                TextView sign = text(icon, small ? 14 : 17, TEXT, false);
+                sign.setGravity(Gravity.CENTER);
+                sign.setIncludeFontPadding(false);
+                row.addView(sign, new LinearLayout.LayoutParams(dp(small ? 28 : 34), -1));
                 TextView name = text(label, small ? 14 : 17, TEXT, false);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1227,7 +1238,7 @@ public class MainActivity extends Activity {
         row.setBackground(rowBg);
         for (int i = 0; i < row.getChildCount(); i++)
             if (row.getChildAt(i) instanceof TextView)
-                ((TextView) row.getChildAt(i)).setTextColor(on ? Color.WHITE : (i == 0 ? TEXT : TEXT2));
+                ((TextView) row.getChildAt(i)).setTextColor(on ? Color.WHITE : (i <= 1 ? TEXT : TEXT2));
     }
 
     private void about() {
