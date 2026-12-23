@@ -1295,9 +1295,10 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(Lang.t("Über Freak Radio"))
                 .setMessage("Freak Radio " + Updater.installedVersion(this)
-                        + Lang.t("\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin.")
-                        + Lang.t("\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte.")
-                        + Lang.t("\nTemperatur: Open-Meteo.com (Standort ungefähr).")
+                        + Lang.t("\n\nInternet-Radio für Handy, Android TV und Android Auto – mit Albumcover, Temperatur und eigenen Sendern.")
+                        + Lang.t("\n\nIm Auto: Cover mit Temperatur und Uhrzeit, Knöpfe für die Sender und eine Senderliste mit Logos. Bei einem Funkloch verbindet sich das Radio von selbst wieder.")
+                        + Lang.t("\n\nWetter: Open-Meteo.com, Reserve met.no (Standort ungefähr, nur für die Temperatur).")
+                        + Lang.t("\nCover: Suche bei iTunes und Deezer.")
                         + "\nUpdates: github.com/" + Updater.REPO)
                 .setPositiveButton("OK", null)
                 .show();
