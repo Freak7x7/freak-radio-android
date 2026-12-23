@@ -32,11 +32,15 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaConstants;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionError;
+import androidx.media3.session.SessionResult;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
@@ -86,6 +90,9 @@ public class RadioService extends MediaLibraryService {
     private static final String CAR_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED";
     private boolean inCar;
     private boolean carReceiverOn;
+    // Senderknoepfe neben Play/Weiter im Auto (0.3.8)
+    private static final String CMD_STATION = "at.freak.radio.STATION_";
+    private static final int MAX_CAR_BUTTONS = 6;
 
     private final BroadcastReceiver carReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { checkCar(); }
@@ -105,6 +112,7 @@ public class RadioService extends MediaLibraryService {
                     main.removeCallbacks(weatherTask);
                     main.post(weatherTask);
                 }
+                if (Store.KEY_STATIONS.equals(key)) main.post(this::updateCarButtons);
             };
 
     @Override
@@ -235,8 +243,63 @@ public class RadioService extends MediaLibraryService {
                 main.removeCallbacks(clockTask);
                 if (now) scheduleClock();
                 applyMetadata();
+                updateCarButtons();
             });
         });
+    }
+
+    /** Ein Knopf je Sender, nur solange ein Auto verbunden ist. */
+    private void updateCarButtons() {
+        if (session == null) return;
+        ImmutableList.Builder<CommandButton> buttons = ImmutableList.builder();
+        if (inCar) {
+            List<Station> st = Store.stations(this);
+            for (int i = 0; i < st.size() && i < MAX_CAR_BUTTONS; i++) {
+                buttons.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setCustomIconResId(carIcon(st.get(i), i))
+                        .setDisplayName(st.get(i).name)
+                        .setSessionCommand(new SessionCommand(CMD_STATION + i, Bundle.EMPTY))
+                        .build());
+            }
+        }
+        session.setMediaButtonPreferences(buttons.build());
+    }
+
+    /** W, NOe und MF fuer die eigenen Sender, sonst die Nummer in der Liste. */
+    private static int carIcon(Station s, int index) {
+        switch (s.id) {
+            case "radio_wien": return R.drawable.ic_car_wien;
+            case "radio_noe": return R.drawable.ic_car_noe;
+            case "music_factory": return R.drawable.ic_car_mf;
+            default:
+        }
+        switch (index) {
+            case 0: return R.drawable.ic_car_1;
+            case 1: return R.drawable.ic_car_2;
+            case 2: return R.drawable.ic_car_3;
+            case 3: return R.drawable.ic_car_4;
+            case 4: return R.drawable.ic_car_5;
+            default: return R.drawable.ic_car_6;
+        }
+    }
+
+    private void playStation(int index) {
+        List<Station> st = Store.stations(this);
+        if (player == null || index < 0 || index >= st.size()) return;
+        String id = st.get(index).id;
+        MediaItem now = player.getCurrentMediaItem();
+        boolean same = now != null && id.equals(now.mediaId);
+        if (!same || player.getPlaybackState() == Player.STATE_IDLE) {
+            int at = -1;
+            for (int i = 0; i < player.getMediaItemCount(); i++) {
+                if (id.equals(player.getMediaItemAt(i).mediaId)) { at = i; break; }
+            }
+            if (at >= 0) player.seekToDefaultPosition(at);
+            else player.setMediaItems(allItems(), index, C.TIME_UNSET);
+            retries = 0;
+            player.prepare();
+        }
+        player.play();
     }
 
     private void scheduleClock() {
@@ -459,6 +522,34 @@ public class RadioService extends MediaLibraryService {
     }
 
     private class Callback implements MediaLibrarySession.Callback {
+        @NonNull
+        @Override
+        public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s,
+                @NonNull MediaSession.ControllerInfo controller) {
+            SessionCommands.Builder commands =
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon();
+            for (int i = 0; i < MAX_CAR_BUTTONS; i++) {
+                commands.add(new SessionCommand(CMD_STATION + i, Bundle.EMPTY));
+            }
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                    .setAvailableSessionCommands(commands.build())
+                    .build();
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(@NonNull MediaSession s,
+                @NonNull MediaSession.ControllerInfo controller, @NonNull SessionCommand command,
+                @NonNull Bundle args) {
+            if (command.customAction.startsWith(CMD_STATION)) {
+                try {
+                    playStation(Integer.parseInt(command.customAction.substring(CMD_STATION.length())));
+                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+                } catch (NumberFormatException ignored) { }
+            }
+            return Futures.immediateFuture(new SessionResult(SessionError.ERROR_NOT_SUPPORTED));
+        }
+
         @NonNull
         @Override
         public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(
