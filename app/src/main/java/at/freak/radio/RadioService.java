@@ -1,8 +1,12 @@
 package at.freak.radio;
 
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -17,6 +21,7 @@ import android.os.Looper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -39,9 +44,12 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -74,6 +82,23 @@ public class RadioService extends MediaLibraryService {
         }
     };
 
+    // Android Auto verbunden? Nur dann kommen Temperatur und Uhrzeit ins Cover (0.3.7).
+    private static final String CAR_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED";
+    private boolean inCar;
+    private boolean carReceiverOn;
+
+    private final BroadcastReceiver carReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { checkCar(); }
+    };
+
+    private final Runnable clockTask = new Runnable() {
+        @Override public void run() {
+            if (!inCar) return;
+            if (player != null && player.getPlayWhenReady()) applyCurrent();
+            scheduleClock();
+        }
+    };
+
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
             (prefs, key) -> {
                 if (Store.KEY_LAT.equals(key)) {
@@ -102,6 +127,12 @@ public class RadioService extends MediaLibraryService {
             @Override public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 Store.setLastIndex(RadioService.this, player.getCurrentMediaItemIndex());
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) clearSong();
+                // Streifen auf den neuen Sender, vom alten wieder weg
+                if (inCar) main.post(RadioService.this::applyMetadata);
+            }
+
+            @Override public void onPlayWhenReadyChanged(boolean play, int reason) {
+                if (play && inCar) main.post(RadioService.this::applyCurrent);
             }
 
             @Override public void onMetadata(@NonNull Metadata metadata) {
@@ -137,6 +168,13 @@ public class RadioService extends MediaLibraryService {
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener);
         main.post(weatherTask);
+
+        try {
+            ContextCompat.registerReceiver(this, carReceiver, new IntentFilter(CAR_UPDATED),
+                    ContextCompat.RECEIVER_EXPORTED);
+            carReceiverOn = true;
+        } catch (Exception ignored) { }
+        checkCar();
     }
 
     @Nullable
@@ -159,6 +197,10 @@ public class RadioService extends MediaLibraryService {
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         Store.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener);
+        if (carReceiverOn) {
+            unregisterReceiver(carReceiver);
+            carReceiverOn = false;
+        }
         io.shutdownNow();
         if (session != null) {
             session.release();
@@ -169,6 +211,85 @@ public class RadioService extends MediaLibraryService {
             player = null;
         }
         super.onDestroy();
+    }
+
+    // ---------------------------------------------------------------- Android Auto
+
+    /** Fragt Android Auto, ob das Handy gerade mit einem Auto verbunden ist. */
+    private void checkCar() {
+        if (io.isShutdown()) return;
+        io.execute(() -> {
+            int state = 0;
+            try (Cursor c = getContentResolver().query(
+                    Uri.parse("content://androidx.car.app.connection"),
+                    new String[] {"CarConnectionState"}, null, null, null)) {
+                if (c != null && c.moveToNext()) {
+                    int col = c.getColumnIndex("CarConnectionState");
+                    if (col >= 0) state = c.getInt(col);
+                }
+            } catch (Exception ignored) { }
+            final boolean now = state != 0;
+            main.post(() -> {
+                if (now == inCar) return;
+                inCar = now;
+                main.removeCallbacks(clockTask);
+                if (now) scheduleClock();
+                applyMetadata();
+            });
+        });
+    }
+
+    private void scheduleClock() {
+        main.removeCallbacks(clockTask);
+        main.postDelayed(clockTask, 60_000L - System.currentTimeMillis() % 60_000L + 100L);
+    }
+
+    /** Cover (fuellt das Bild) oder Senderlogo (ganz ueber dem Streifen), darunter Temperatur und Uhrzeit. */
+    @Nullable
+    private byte[] carImage(@Nullable byte[] source, boolean fill) {
+        if (source == null) return null;
+        try {
+            Bitmap src = BitmapFactory.decodeByteArray(source, 0, source.length);
+            if (src == null) return null;
+            final int n = 640, bar = 150, pad = 30;
+            Bitmap out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            int corner = src.getPixel(Math.min(2, src.getWidth() - 1), Math.min(2, src.getHeight() - 1));
+            c.drawColor(!fill && Color.alpha(corner) == 255 ? corner : Color.rgb(10, 22, 40));
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            int areaH = fill ? n : n - bar;
+            float sx = (float) n / src.getWidth(), sy = (float) areaH / src.getHeight();
+            float k = fill ? Math.max(sx, sy) : Math.min(sx, sy);
+            int w = Math.round(src.getWidth() * k), h = Math.round(src.getHeight() * k);
+            int left = (n - w) / 2, top = (areaH - h) / 2;
+            c.drawBitmap(src, null, new Rect(left, top, left + w, top + h), p);
+
+            p.setColor(Color.argb(fill ? 185 : 255, 0, 0, 0));
+            c.drawRect(0, n - bar, n, n, p);
+            String clock = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
+            String temp = temperature == null ? "" : temperature;
+            p.setColor(Color.WHITE);
+            p.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            p.setTextSize(104);
+            float need = p.measureText(temp) + p.measureText(clock) + 40, room = n - 2 * pad;
+            if (need > room) p.setTextSize(104 * room / need);
+            float y = n - bar / 2f - (p.ascent() + p.descent()) / 2f;
+            if (temp.isEmpty()) {
+                p.setTextAlign(Paint.Align.CENTER);
+                c.drawText(clock, n / 2f, y, p);
+            } else {
+                c.drawText(temp, pad, y, p);
+                p.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(clock, n - pad, y, p);
+            }
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            out.compress(Bitmap.CompressFormat.JPEG, 90, o);
+            src.recycle();
+            out.recycle();
+            return o.toByteArray();
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------- Temperatur
@@ -192,13 +313,20 @@ public class RadioService extends MediaLibraryService {
     /** Aktualisiert die Anzeige (Untertitel mit Temperatur) ohne Unterbrechung. */
     private void applyMetadata() {
         if (player == null) return;
-        for (int i = 0; i < player.getMediaItemCount(); i++) {
-            MediaItem old = player.getMediaItemAt(i);
-            Station s = Store.find(this, old.mediaId);
-            if (s == null || old.localConfiguration == null
-                    || !Uri.parse(s.url).equals(old.localConfiguration.uri)) continue;
-            player.replaceMediaItem(i, item(s));
-        }
+        for (int i = 0; i < player.getMediaItemCount(); i++) applyAt(i);
+    }
+
+    /** Nur der laufende Sender: jede Minute fuer die Uhrzeit im Auto. */
+    private void applyCurrent() {
+        if (player != null && player.getMediaItemCount() > 0) applyAt(player.getCurrentMediaItemIndex());
+    }
+
+    private void applyAt(int i) {
+        MediaItem old = player.getMediaItemAt(i);
+        Station s = Store.find(this, old.mediaId);
+        if (s == null || old.localConfiguration == null
+                || !Uri.parse(s.url).equals(old.localConfiguration.uri)) return;
+        player.replaceMediaItem(i, item(s, inCar && i == player.getCurrentMediaItemIndex()));
     }
 
     // ---------------------------------------------------------------- Cover
@@ -252,20 +380,30 @@ public class RadioService extends MediaLibraryService {
     }
 
     MediaItem item(Station s) {
+        return item(s, false);
+    }
+
+    /** car: Temperatur und Uhrzeit stehen gross im Bild statt klein vor dem Interpreten. */
+    private MediaItem item(Station s, boolean car) {
         String logo = s.logo.isEmpty() ? "radio_rooster" : s.logo;
         boolean song = isSongStation(s);
         String title = song ? songTitle : s.name;
+        boolean hasCover = song && cover != null;
+        byte[] carArt = !car ? null : carImage(hasCover ? cover : artwork(logo), hasCover);
+        String sub = carArt == null ? subtitle(s) : song && songArtist != null ? songArtist : s.name;
         MediaMetadata.Builder md = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setDisplayTitle(title)
                 .setAlbumTitle(s.name)
-                .setArtist(subtitle(s))
-                .setSubtitle(subtitle(s))
+                .setArtist(sub)
+                .setSubtitle(sub)
                 .setStation(s.name)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION);
-        if (song && cover != null) {
+        if (carArt != null) {
+            md.setArtworkData(carArt, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+        } else if (hasCover) {
             // Albumcover zum Lied (ohne Logo-Adresse, damit Android Auto das Cover nimmt).
             // Keine Temperatur im Bild – sie steht im Untertitel.
             md.setArtworkData(cover, MediaMetadata.PICTURE_TYPE_FRONT_COVER);

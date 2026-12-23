@@ -16,6 +16,11 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
 
+    <!-- Android Auto fragen, ob ein Auto verbunden ist (Temperatur und Uhrzeit im Cover) -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:banner="@drawable/freak_radio_banner"
