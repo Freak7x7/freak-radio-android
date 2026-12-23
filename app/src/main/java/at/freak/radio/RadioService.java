@@ -30,7 +30,10 @@ import androidx.media3.common.Metadata;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.LibraryResult;
@@ -71,13 +74,27 @@ public class RadioService extends MediaLibraryService {
     private MediaLibrarySession session;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // eigener Faden: eine langsame Cover-Suche haelt Wetter und Auto-Erkennung nicht auf
+    private final ExecutorService coverIo = Executors.newSingleThreadExecutor();
+    /** Fuer die App am Handy: Auto verbunden, Radio laeuft gerade. */
+    static volatile boolean carConnected, playing;
     private final Map<String, byte[]> artworkCache = new HashMap<>();
     private String temperature;
     private int retries;
     // Laufendes Lied (aus den ICY-Daten des Senders) und sein Cover
-    private String songRaw, songArtist, songTitle, songStationId;
+    private volatile String songRaw;
+    private String songArtist, songTitle, songStationId;
     private byte[] cover;
     private final Map<String, byte[]> coverCache = new HashMap<>();
+
+    /** Neu verbinden nach einem Fehler; Stop oder Pause bricht es ab. */
+    private final Runnable reconnect = new Runnable() {
+        @Override public void run() {
+            if (player == null || !player.getPlayWhenReady() || player.getMediaItemCount() == 0
+                    || player.getPlaybackState() != Player.STATE_IDLE) return;
+            player.prepare();
+        }
+    };
 
     private final Runnable weatherTask = new Runnable() {
         @Override public void run() {
@@ -112,7 +129,10 @@ public class RadioService extends MediaLibraryService {
                     main.removeCallbacks(weatherTask);
                     main.post(weatherTask);
                 }
-                if (Store.KEY_STATIONS.equals(key)) main.post(this::updateCarButtons);
+                if (Store.KEY_STATIONS.equals(key)) {
+                    main.post(this::syncStations);
+                    main.post(this::updateCarButtons);
+                }
             };
 
     @Override
@@ -126,20 +146,34 @@ public class RadioService extends MediaLibraryService {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build();
         player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(this)
+                        .setLoadErrorHandlingPolicy(new Reconnect()))
                 .setAudioAttributes(attrs, true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
         player.setRepeatMode(Player.REPEAT_MODE_ALL);
+        // Beendet der Sender die Verbindung, nicht zum naechsten Sender springen (siehe unten)
+        player.setPauseAtEndOfMediaItems(true);
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
-                Store.setLastIndex(RadioService.this, player.getCurrentMediaItemIndex());
+                if (item != null) Store.setLast(RadioService.this, item.mediaId, player.getCurrentMediaItemIndex());
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) clearSong();
                 // Streifen auf den neuen Sender, vom alten wieder weg
                 if (inCar) main.post(RadioService.this::applyMetadata);
             }
 
             @Override public void onPlayWhenReadyChanged(boolean play, int reason) {
+                playing = play && player.getPlaybackState() != Player.STATE_IDLE;
+                if (!play) main.removeCallbacks(reconnect);
+                if (!play && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    // Der Sender hat die Verbindung beendet: denselben Sender neu verbinden
+                    player.stop();
+                    player.seekToDefaultPosition(player.getCurrentMediaItemIndex());
+                    player.prepare();
+                    player.play();
+                    return;
+                }
                 if (play && inCar) main.post(RadioService.this::applyCurrent);
             }
 
@@ -151,19 +185,21 @@ public class RadioService extends MediaLibraryService {
             }
 
             @Override public void onPlaybackStateChanged(int state) {
+                playing = player.getPlayWhenReady() && state != Player.STATE_IDLE;
                 if (state == Player.STATE_READY) retries = 0;
             }
 
             @Override public void onPlayerError(@NonNull PlaybackException error) {
-                // Funkloch o. ae.: bis zu 3x nach kurzer Pause neu verbinden.
-                if (retries++ < 3) {
-                    main.postDelayed(() -> {
-                        if (player.getMediaItemCount() > 0) {
-                            player.prepare();
-                            player.play();
-                        }
-                    }, 3000L * retries);
-                }
+                // Funkloch: weiter versuchen, bis der Empfang wieder da ist. Adresse falsch
+                // oder kein Radio-Format: nach drei Versuchen aufhoeren.
+                boolean network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                        || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                        || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT
+                        || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                        || error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
+                retries++;
+                main.removeCallbacks(reconnect);
+                if (network || retries <= 3) main.postDelayed(reconnect, Math.min(3000L * retries, 15000L));
             }
         });
 
@@ -194,6 +230,8 @@ public class RadioService extends MediaLibraryService {
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
         // App swiped away: the radio stops too (0.3.6). With the Home key it keeps playing.
+        // In the car it goes on: the car screen is still using it (0.3.9).
+        if (inCar) return;
         if (player != null) {
             player.setPlayWhenReady(false);
             player.stop();
@@ -210,6 +248,9 @@ public class RadioService extends MediaLibraryService {
             carReceiverOn = false;
         }
         io.shutdownNow();
+        coverIo.shutdownNow();
+        carConnected = false;
+        playing = false;
         if (session != null) {
             session.release();
             session = null;
@@ -240,8 +281,13 @@ public class RadioService extends MediaLibraryService {
             main.post(() -> {
                 if (now == inCar) return;
                 inCar = now;
+                carConnected = now;
                 main.removeCallbacks(clockTask);
-                if (now) scheduleClock();
+                if (now) {
+                    scheduleClock();
+                    main.removeCallbacks(weatherTask);
+                    main.post(weatherTask);
+                }
                 applyMetadata();
                 updateCarButtons();
             });
@@ -300,6 +346,46 @@ public class RadioService extends MediaLibraryService {
             player.prepare();
         }
         player.play();
+    }
+
+    /** Senderliste in der App geaendert: Liste im Player angleichen, der laufende Sender spielt weiter. */
+    private void syncStations() {
+        if (player == null || player.getMediaItemCount() == 0) return;
+        List<MediaItem> fresh = allItems();
+        MediaItem now = player.getCurrentMediaItem();
+        int at = now == null ? -1 : indexOf(now.mediaId);
+        if (at < 0) {   // laufender Sender geloescht
+            player.pause();
+            player.stop();
+            player.setMediaItems(fresh, 0, C.TIME_UNSET);
+            return;
+        }
+        boolean sameUrl = now.localConfiguration != null && fresh.get(at).localConfiguration != null
+                && now.localConfiguration.uri.equals(fresh.get(at).localConfiguration.uri);
+        if (!sameUrl) {   // neue Adresse: neu verbinden
+            player.setMediaItems(fresh, at, C.TIME_UNSET);
+            return;
+        }
+        int index = player.getCurrentMediaItemIndex();
+        if (index + 1 < player.getMediaItemCount()) player.removeMediaItems(index + 1, player.getMediaItemCount());
+        if (index > 0) player.removeMediaItems(0, index);
+        player.addMediaItems(1, fresh.subList(at + 1, fresh.size()));
+        player.addMediaItems(0, fresh.subList(0, at));
+        Store.setLast(this, now.mediaId, at);
+        applyCurrent();   // Name kann neu sein
+    }
+
+    /** Verbindungsfehler: der Player bleibt dran, statt nach drei Versuchen aufzugeben. */
+    private static final class Reconnect extends DefaultLoadErrorHandlingPolicy {
+        Reconnect() { super(Integer.MAX_VALUE); }
+
+        @Override public long getRetryDelayMsFor(@NonNull LoadErrorInfo info) {
+            if (info.exception instanceof HttpDataSource.InvalidResponseCodeException) {
+                int code = ((HttpDataSource.InvalidResponseCodeException) info.exception).responseCode;
+                if (code >= 400 && code < 500 && info.errorCount > 3) return C.TIME_UNSET;   // Adresse falsch
+            }
+            return super.getRetryDelayMsFor(info);
+        }
     }
 
     private void scheduleClock() {
@@ -364,10 +450,14 @@ public class RadioService extends MediaLibraryService {
             int code = Weather.lastCode;
             boolean day = Weather.lastDay;
             main.post(() -> {
-                if (t != null) Store.setWeatherCode(this, code, day);
-                if (t == null || t.equals(temperature)) return;
-                temperature = t;
-                Store.setTemperature(this, t);
+                if (t != null) {
+                    Store.setWeatherCode(this, code, day);
+                    Store.setTemperature(this, t);   // immer: sonst gilt sie nach 2 Stunden als alt
+                }
+                // Ohne Internet: ein Wert, der aelter als 2 Stunden ist, verschwindet
+                String now = Store.temperature(this);
+                if (java.util.Objects.equals(now, temperature)) return;
+                temperature = now;
                 applyMetadata();
             });
         });
@@ -417,10 +507,22 @@ public class RadioService extends MediaLibraryService {
             applyMetadata();
             return;
         }
-        io.execute(() -> {
+        searchCover(key, parts, 0);
+    }
+
+    private void searchCover(String key, @Nullable String[] parts, int attempt) {
+        if (coverIo.isShutdown()) return;
+        coverIo.execute(() -> {
+            if (!key.equals(songRaw)) return;   // inzwischen laeuft schon ein anderes Lied
             // Ohne " - " (nur Titel oder "Interpret Titel") sucht Cover.findFree.
-            byte[] img = parts == null ? Cover.findFree(raw) : Cover.find(parts[0], parts[1]);
+            Cover.netError = false;
+            byte[] img = parts == null ? Cover.findFree(key) : Cover.find(parts[0], parts[1]);
+            boolean failed = img == null && Cover.netError;
             main.post(() -> {
+                if (failed) {   // kein Netz: spaeter noch einmal, nicht als "kein Cover" merken
+                    if (attempt < 3) main.postDelayed(() -> searchCover(key, parts, attempt + 1), 20000);
+                    return;
+                }
                 if (coverCache.size() > 30) coverCache.clear();
                 coverCache.put(key, img);
                 if (!key.equals(songRaw) || img == null) return;

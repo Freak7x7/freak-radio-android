@@ -99,7 +99,7 @@ final class Updater {
             }
             final String fError = error, fTag = tag, fNotes = notes, fUrl = apkUrl;
             main.post(() -> {
-                if (activity.isFinishing()) return;
+                if (gone()) return;
                 if (fError != null) {
                     if (!silent) Toast.makeText(activity, fError, Toast.LENGTH_LONG).show();
                     return;
@@ -191,6 +191,7 @@ final class Updater {
             }
             final boolean fOk = ok;
             main.post(() -> {
+                if (gone()) return;
                 dlg.dismiss();
                 if (!fOk) {
                     Toast.makeText(activity, Lang.t("Download fehlgeschlagen."), Toast.LENGTH_LONG).show();
@@ -227,6 +228,9 @@ final class Updater {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         activity.startActivity(i);
     }
+
+    /** Bildschirm inzwischen geschlossen oder neu aufgebaut (Farbe, Sprache): kein Fenster mehr zeigen. */
+    private boolean gone() { return activity.isFinishing() || activity.isDestroyed(); }
 
     boolean hasPending() { return pendingApk != null; }
 }

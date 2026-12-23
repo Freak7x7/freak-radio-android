@@ -49,7 +49,16 @@ final class Lang {
         e("Taste drücken oder Bildschirm berühren", "Press a key or touch the screen");
         e("Aus", "Off");
         e("%d Sekunden", "%d seconds");
-        e("Bildschirmschoner nach:", "Screensaver after:");
+        e("Bildschirmschoner nach: ", "Screensaver after: ");
+        e("Sender wirklich löschen?", "Really delete the station?");
+        e("Sicherung wirklich einlesen?", "Really restore the backup?");
+        e("Jetzige Senderliste ersetzen", "Replace the current list");
+        e("Temperatur im Auto: ", "Temperature in the car: ");
+        e("Temperatur im Auto", "Temperature in the car");
+        e("fährt mit", "moves along");
+        e("letzter Ort", "last place");
+        e("Die Temperatur fährt mit: Sie gilt für den Ort, an dem du gerade bist.", "The temperature moves along: it is for the place where you are.");
+        e("Im Auto gilt die Temperatur für den Ort, an dem du die App zuletzt am Handy offen hattest.\n\nDamit sie mitfährt, wähle beim Standort „Immer zulassen“. Der Standort wird nur für das Wetter verwendet.", "In the car the temperature is for the place where you last had the app open on the phone.\n\nTo make it move along, choose “Allow all the time” for the location. The location is only used for the weather.");
         e("Abbrechen", "Cancel");
         e("Player startet noch …", "Player is still starting …");
         e("🌡 Tippen: Standort für Temperatur freigeben", "🌡 Tap: allow location for temperature");

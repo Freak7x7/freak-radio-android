@@ -55,6 +55,7 @@ import java.util.Random;
 
 public class MainActivity extends Activity {
     private static final int REQ_PERMS = 1;
+    private static final int REQ_CAR_LOCATION = 4;
     private static final int REQ_BACKUP_SAVE = 2;
     private static final int REQ_BACKUP_LOAD = 3;
 
@@ -132,7 +133,8 @@ public class MainActivity extends Activity {
         refresh();
         askPermissions();
         updater.check(true);
-        if (savedInstanceState == null) playStartSound();
+        // not into the music: the radio may already be playing (for example in the car)
+        if (savedInstanceState == null && !RadioService.playing && !RadioService.carConnected) playStartSound();
     }
 
     @Override
@@ -172,7 +174,8 @@ public class MainActivity extends Activity {
     protected void onStop() {
         // Left with Zurück (the app is closed, not just in the background): the radio stops.
         // Home key and screen off keep it playing; recreate() (language, colour) does not count.
-        if (isFinishing() && !isChangingConfigurations() && controller != null) {
+        // In the car it goes on as well: the car screen is still using it.
+        if (isFinishing() && !isChangingConfigurations() && controller != null && !RadioService.carConnected) {
             controller.pause();
             controller.stop();
         }
@@ -630,7 +633,7 @@ public class MainActivity extends Activity {
         index = ((index % list.size()) + list.size()) % list.size();
         List<MediaItem> items = new ArrayList<>();
         for (Station s : list) items.add(new MediaItem.Builder().setMediaId(s.id).setUri(s.url).build());
-        Store.setLastIndex(this, index);
+        Store.setLast(this, list.get(index).id, index);
         controller.setMediaItems(items, index, C.TIME_UNSET);
         controller.prepare();
         controller.play();
@@ -676,7 +679,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_PERMS) updateWeather();
+        if (requestCode == REQ_PERMS || requestCode == REQ_CAR_LOCATION) updateWeather();
     }
 
     @SuppressWarnings("MissingPermission")
@@ -800,10 +803,26 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                     return;
                 }
-                l.remove(index);
+                confirmDelete(index);
+                return;
             } else {
                 return;
             }
+            Store.saveStations(this, l);
+            rebuildStations();
+        });
+    }
+
+    /** One tap on Löschen is not enough: ask first. */
+    private void confirmDelete(int index) {
+        List<Station> list = Store.stations(this);
+        if (index < 0 || index >= list.size()) return;
+        final String id = list.get(index).id;
+        String[] items = {"↩  " + Lang.t("Abbrechen"), "🗑  " + Lang.t("Löschen") + "  ·  " + list.get(index).name};
+        menuList(Lang.t("Sender wirklich löschen?"), items, -1, which -> {
+            if (which != 1) return;
+            List<Station> l = new ArrayList<>(Store.stations(this));
+            for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(id)) { l.remove(i); break; }
             Store.saveStations(this, l);
             rebuildStations();
         });
@@ -897,9 +916,15 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, Lang.t("Keine Sender in der Datei gefunden."), Toast.LENGTH_LONG).show();
                     return;
                 }
-                Store.saveStations(this, list);
-                rebuildStations();
-                Toast.makeText(this, list.size() + Lang.t(" Sender geladen."), Toast.LENGTH_SHORT).show();
+                menuBack = null;
+                String[] items = {"↩  " + Lang.t("Abbrechen"),
+                        "♻  " + Lang.t("Jetzige Senderliste ersetzen") + "  ·  " + list.size() + " " + Lang.t("Sender")};
+                menuList(Lang.t("Sicherung wirklich einlesen?"), items, -1, which -> {
+                    if (which != 1) return;
+                    Store.saveStations(this, list);
+                    rebuildStations();
+                    Toast.makeText(this, list.size() + Lang.t(" Sender geladen."), Toast.LENGTH_SHORT).show();
+                });
             } catch (Exception e) {
                 Toast.makeText(this, Lang.t("Laden fehlgeschlagen."), Toast.LENGTH_LONG).show();
             }
@@ -913,6 +938,7 @@ public class MainActivity extends Activity {
                 "＋  " + Lang.t("Sender hinzufügen"),
                 "⏱  " + Lang.t("Bildschirmschoner nach: ") + saverLabel(Store.saverDelay(this)),
                 "⛅  " + Lang.t("Temperatur aktualisieren") + (temp == null ? "" : "  ·  " + temp),
+                "🚗  " + Lang.t("Temperatur im Auto: ") + (Weather.hasBackground(this) ? Lang.t("fährt mit") : Lang.t("letzter Ort")),
                 "🔤  " + Lang.t("Menüs: ") + (compactMenus() ? Lang.t("klein") : Lang.t("normal")),
                 "🐓  " + Lang.t("Start-Ton (Kikeriki): ") + (Store.prefs(this).getBoolean("start_sound", true) ? Lang.t("An") : Lang.t("Aus")),
                 "💾  " + Lang.t("Sicherung speichern"),
@@ -929,25 +955,43 @@ public class MainActivity extends Activity {
                 case 2:
                     if (!Weather.hasPermission(this)) askPermissions(); else updateWeather();
                     break;
-                case 3:
+                case 3: carTemperature(); break;
+                case 4:
                     Store.prefs(this).edit().putBoolean("menus_compact", !compactMenus()).apply();
                     settings();
                     break;
-                case 4:
+                case 5:
                     boolean on = !Store.prefs(this).getBoolean("start_sound", true);
                     Store.prefs(this).edit().putBoolean("start_sound", on).apply();
                     if (on) playStartSound();
                     settings();
                     break;
-                case 5: backupSave(); break;
-                case 6: backupLoad(); break;
-                case 7: main.postDelayed(this::showSaver, 300); break;
-                case 8: chooseLanguage(); break;
-                case 9: chooseTheme(); break;
-                case 10: updater.check(false); break;
+                case 6: backupSave(); break;
+                case 7: backupLoad(); break;
+                case 8: main.postDelayed(this::showSaver, 300); break;
+                case 9: chooseLanguage(); break;
+                case 10: chooseTheme(); break;
+                case 11: updater.check(false); break;
                 default: about(); break;
             }
         });
+    }
+
+    /** In the car the app is not open: Android gives the place then only with "Immer erlauben". */
+    private void carTemperature() {
+        if (!Weather.hasPermission(this)) { askPermissions(); return; }
+        boolean on = Weather.hasBackground(this);
+        AlertDialog.Builder box = new AlertDialog.Builder(this)
+                .setTitle(Lang.t("Temperatur im Auto"))
+                .setMessage(on ? Lang.t("Die Temperatur fährt mit: Sie gilt für den Ort, an dem du gerade bist.")
+                        : Lang.t("Im Auto gilt die Temperatur für den Ort, an dem du die App zuletzt am Handy offen hattest.\n\nDamit sie mitfährt, wähle beim Standort „Immer zulassen“. Der Standort wird nur für das Wetter verwendet."));
+        if (on || Build.VERSION.SDK_INT < 29) {
+            box.setPositiveButton("OK", null).show();
+            return;
+        }
+        box.setPositiveButton(Lang.t("Weiter"), (d, w) -> requestPermissions(
+                        new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_CAR_LOCATION))
+                .setNegativeButton(Lang.t("Abbrechen"), null).show();
     }
 
     /** Deutsch / English; the screen is rebuilt in the new language. */
@@ -1249,7 +1293,7 @@ public class MainActivity extends Activity {
 
     private void about() {
         new AlertDialog.Builder(this)
-                .setTitle("Über Freak Radio")
+                .setTitle(Lang.t("Über Freak Radio"))
                 .setMessage("Freak Radio " + Updater.installedVersion(this)
                         + Lang.t("\n\nAndroid-Version nach dem Freak-Radio-Dreambox-Plugin.")
                         + Lang.t("\n\nAndroid Auto: Sender, Titel, Logo und Temperatur in der Medienkarte.")

@@ -14,6 +14,7 @@ public final class Store {
     static final String PREFS = "freak_radio_data";
     static final String KEY_STATIONS = "stations";
     static final String KEY_LAST = "last_station";
+    static final String KEY_LAST_ID = "last_station_id";
     static final String KEY_LAT = "lat";
     static final String KEY_LON = "lon";
     static final String KEY_TEMP = "temp_text";
@@ -93,9 +94,17 @@ public final class Store {
         return null;
     }
 
-    static int lastIndex(Context c) { return prefs(c).getInt(KEY_LAST, 0); }
+    /** Platz des zuletzt gehoerten Senders; nach seiner Kennung, damit Verschieben nichts aendert. */
+    static int lastIndex(Context c) {
+        String id = prefs(c).getString(KEY_LAST_ID, null);
+        List<Station> list = stations(c);
+        for (int i = 0; id != null && i < list.size(); i++) if (list.get(i).id.equals(id)) return i;
+        return prefs(c).getInt(KEY_LAST, 0);
+    }
 
-    static void setLastIndex(Context c, int i) { prefs(c).edit().putInt(KEY_LAST, i).apply(); }
+    static void setLast(Context c, String id, int index) {
+        prefs(c).edit().putInt(KEY_LAST, index).putString(KEY_LAST_ID, id).apply();
+    }
 
     static void setLocation(Context c, double lat, double lon) {
         SharedPreferences p = prefs(c);

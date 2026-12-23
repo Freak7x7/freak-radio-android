@@ -31,6 +31,31 @@ public final class Weather {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** Standort auch ohne offene App (im Auto): "Immer erlauben" ab Android 10. */
+    static boolean hasBackground(Context c) {
+        return hasPermission(c) && (Build.VERSION.SDK_INT < 29
+                || c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == PackageManager.PERMISSION_GRANTED);
+    }
+
+    /** Im Auto: frischen Standort holen, wenn der letzte aelter als 10 Minuten ist (nicht im Haupt-Thread). */
+    @SuppressWarnings("MissingPermission")
+    private static Location fresh(Context c, LocationManager lm, Location last) {
+        if (Build.VERSION.SDK_INT < 30 || !hasBackground(c)) return last;
+        if (last != null && System.currentTimeMillis() - last.getTime() < 10 * 60 * 1000L) return last;
+        try {
+            String provider = Build.VERSION.SDK_INT >= 31 && lm.hasProvider("fused")
+                    ? "fused" : LocationManager.NETWORK_PROVIDER;
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            Location[] got = {null};
+            lm.getCurrentLocation(provider, null, Runnable::run, l -> { got[0] = l; done.countDown(); });
+            done.await(15, java.util.concurrent.TimeUnit.SECONDS);
+            return got[0] == null ? last : got[0];
+        } catch (Exception e) {
+            return last;
+        }
+    }
+
     /** Neuester bekannter Standort des Geraets; wird zwischengespeichert. */
     @SuppressWarnings("MissingPermission")
     static double[] location(Context c) {
@@ -48,6 +73,7 @@ public final class Weather {
                     try { l = lm.getLastKnownLocation(p); } catch (Exception e) { l = null; }
                     if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
                 }
+                if (RadioService.carConnected) best = fresh(c, lm, best);
                 if (best != null) {
                     Store.setLocation(c, best.getLatitude(), best.getLongitude());
                     return new double[] {best.getLatitude(), best.getLongitude()};

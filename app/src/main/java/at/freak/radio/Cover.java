@@ -16,6 +16,9 @@ import java.util.Locale;
 final class Cover {
     private Cover() { }
 
+    /** Bei der letzten Suche gab es einen Netzfehler: "nichts gefunden" gilt dann nicht. */
+    static volatile boolean netError;
+
     /** Zerlegt "Interpret - Titel"; liefert null, wenn kein Lied erkennbar ist. */
     static String[] split(String raw) {
         if (raw == null) return null;
@@ -52,8 +55,8 @@ final class Cover {
         String a = clean(artist), t = clean(title);
         if (t.isEmpty()) t = title;
         // 1. Interpret + Titel, 2. nur Titel (z. B. Remix eines bekannten Lieds), 3. Deezer
-        byte[] img = search(a + " " + t, words);
-        if (img == null) img = search(t, words);
+        byte[] img = search(a + " " + t, words, norm(t));
+        if (img == null) img = search(t, words, norm(t));
         if (img == null) img = deezerArtistTitle(a + " " + t, words, norm(t));
         // "Let Me Be - H2Beats Remix": vorne der Titel, hinten nur der Remixer
         java.util.regex.Matcher remix = java.util.regex.Pattern
@@ -195,7 +198,7 @@ final class Cover {
         return plain.replaceAll("[^a-z0-9]", "");
     }
 
-    private static byte[] search(String query, List<String> words) {
+    private static byte[] search(String query, List<String> words, String wantTitle) {
         try {
             String term = URLEncoder.encode(query, "UTF-8");
             String json = get("https://itunes.apple.com/search?media=music&entity=song&limit=10&country=AT&term=" + term);
@@ -209,6 +212,10 @@ final class Cover {
                 boolean match = words.isEmpty();
                 for (String w : words) if (ra.contains(w)) { match = true; break; }
                 if (!match) continue;
+                // Auch der Titel muss passen, sonst kommt ein anderes Album desselben Interpreten
+                String track = norm(clean(r.optString("trackName", "")));
+                if (!wantTitle.isEmpty() && !track.startsWith(wantTitle)
+                        && (track.length() < 4 || !wantTitle.startsWith(track))) continue;
                 String art = r.optString("artworkUrl100", "");
                 if (art.isEmpty()) continue;
                 return download(art.replace("100x100bb", "600x600bb"));
@@ -245,6 +252,7 @@ final class Cover {
                 return out.toByteArray();
             }
         } catch (Exception e) {
+            netError = true;
             return null;
         } finally {
             if (con != null) con.disconnect();
