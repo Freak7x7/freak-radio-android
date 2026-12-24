@@ -311,12 +311,12 @@ public class RadioService extends MediaLibraryService {
         session.setMediaButtonPreferences(buttons.build());
     }
 
-    /** W, NOe und MF fuer die eigenen Sender, sonst die Nummer in der Liste. */
+    /** Das Senderbild als Taste (0.3.10) fuer die eigenen Sender, sonst die Nummer in der Liste. */
     private static int carIcon(Station s, int index) {
         switch (s.id) {
-            case "radio_wien": return R.drawable.ic_car_wien;
-            case "radio_noe": return R.drawable.ic_car_noe;
-            case "music_factory": return R.drawable.ic_car_mf;
+            case "radio_wien": return R.drawable.ic_car_tile_wien;
+            case "radio_noe": return R.drawable.ic_car_tile_noe;
+            case "music_factory": return R.drawable.ic_car_tile_mf;
             default:
         }
         switch (index) {
