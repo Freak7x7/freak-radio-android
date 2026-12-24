@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sendertaste fuer Android Auto: Wellen und Name, ohne Kachel. Das Auto faerbt die Taste einfarbig
+     ein, deshalb nur Weiss auf durchsichtigem Grund. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M44,20a4,4 0 1,0 8,0a4,4 0 1,0 -8,0zM54.17,12.65A9.6,9.6 0 0,1 54.17,27.35L51.6,24.29A5.6,5.6 0 0,0 51.6,15.71zM41.83,12.65A9.6,9.6 0 0,0 41.83,27.35L44.4,24.29A5.6,5.6 0 0,1 44.4,15.71zM58.03,8.05A15.6,15.6 0 0,1 58.03,31.95L55.46,28.89A11.6,11.6 0 0,0 55.46,11.11zM37.97,8.05A15.6,15.6 0 0,0 37.97,31.95L40.54,28.89A11.6,11.6 0 0,1 40.54,11.11zM62.4,2.84A22.4,22.4 0 0,1 62.4,37.16L59.83,34.1A18.4,18.4 0 0,0 59.83,5.9zM33.6,2.84A22.4,22.4 0 0,0 33.6,37.16L36.17,34.1A18.4,18.4 0 0,1 36.17,5.9z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M37.93 48.15 31.19 84H23.57L19.45 60.41L15.18 84H7.55L1 48.15H7.74L11.46 74.25L16.06 48.15H22.98L27.4 74.25L31.16 48.15ZM47.39 48.15V84H41.1V48.15ZM58.25 55.15V62.4H66.69V69.14H58.25V77H67.79V84H51.96V48.15H67.79V55.15ZM95 84H88.7L78.17 61.89V84H71.88V48.15H78.17L88.7 70.37V48.15H95Z" />
+</vector>

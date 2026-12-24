@@ -311,12 +311,12 @@ public class RadioService extends MediaLibraryService {
         session.setMediaButtonPreferences(buttons.build());
     }
 
-    /** Das Senderbild als Taste (0.3.10) fuer die eigenen Sender, sonst die Nummer in der Liste. */
+    /** Wellen und Name als Taste (0.3.11) fuer die eigenen Sender, sonst die Nummer in der Liste. */
     private static int carIcon(Station s, int index) {
         switch (s.id) {
-            case "radio_wien": return R.drawable.ic_car_tile_wien;
-            case "radio_noe": return R.drawable.ic_car_tile_noe;
-            case "music_factory": return R.drawable.ic_car_tile_mf;
+            case "radio_wien": return R.drawable.ic_car_name_wien;
+            case "radio_noe": return R.drawable.ic_car_name_noe;
+            case "music_factory": return R.drawable.ic_car_name_mf;
             default:
         }
         switch (index) {
@@ -393,6 +393,19 @@ public class RadioService extends MediaLibraryService {
         main.postDelayed(clockTask, 60_000L - System.currentTimeMillis() % 60_000L + 100L);
     }
 
+    /** Eine Spalte am Bildrand ohne Kanten (einfarbig oder Farbverlauf) und ohne Durchsichtiges. */
+    private static boolean calmEdge(Bitmap b, int x) {
+        int before = b.getPixel(x, 0);
+        for (int y = 0; y < b.getHeight(); y++) {
+            int now = b.getPixel(x, y);
+            if (Color.alpha(now) != 255 || Math.abs(Color.red(now) - Color.red(before)) > 10
+                    || Math.abs(Color.green(now) - Color.green(before)) > 10
+                    || Math.abs(Color.blue(now) - Color.blue(before)) > 10) return false;
+            before = now;
+        }
+        return true;
+    }
+
     /** Cover (fuellt das Bild) oder Senderlogo (ganz ueber dem Streifen), darunter Temperatur und Uhrzeit. */
     @Nullable
     private byte[] carImage(@Nullable byte[] source, boolean fill) {
@@ -411,6 +424,13 @@ public class RadioService extends MediaLibraryService {
             float k = fill ? Math.max(sx, sy) : Math.min(sx, sy);
             int w = Math.round(src.getWidth() * k), h = Math.round(src.getHeight() * k);
             int left = (n - w) / 2, top = (areaH - h) / 2;
+            int lastX = src.getWidth() - 1, inset = Math.min(2, lastX);
+            if (!fill && left > 0 && calmEdge(src, inset) && calmEdge(src, lastX - inset)) {
+                // Farbverlauf im Senderbild: der Rand laeuft links und rechts weiter, keine Streifen
+                c.drawBitmap(src, new Rect(inset, 0, inset + 1, src.getHeight()), new Rect(0, top, left + 1, top + h), p);
+                c.drawBitmap(src, new Rect(lastX - inset, 0, lastX - inset + 1, src.getHeight()),
+                        new Rect(left + w - 1, top, n, top + h), p);
+            }
             c.drawBitmap(src, null, new Rect(left, top, left + w, top + h), p);
 
             p.setColor(Color.argb(fill ? 185 : 255, 0, 0, 0));
