@@ -11,8 +11,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -406,24 +408,28 @@ public class RadioService extends MediaLibraryService {
         return true;
     }
 
-    /** Cover (fuellt das Bild) oder Senderlogo (ganz ueber dem Streifen), darunter Temperatur und Uhrzeit. */
+    /**
+     * Cover (fuellt das Bild) oder Senderlogo (ganz unter der Schrift), oben Temperatur und Uhrzeit.
+     * In der geteilten Ansicht schneidet Android Auto links und rechts je rund 11 % ab, links oben liegt
+     * das App-Symbol und ab etwa der Mitte Titel und Tasten. Frei ist nur x 86-554, y 75-300 (von 640).
+     */
     @Nullable
     private byte[] carImage(@Nullable byte[] source, boolean fill) {
         if (source == null) return null;
         try {
             Bitmap src = BitmapFactory.decodeByteArray(source, 0, source.length);
             if (src == null) return null;
-            final int n = 640, bar = 150, pad = 30;
+            final int n = 640, head = 170, pad = 86;
             Bitmap out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(out);
             int corner = src.getPixel(Math.min(2, src.getWidth() - 1), Math.min(2, src.getHeight() - 1));
             c.drawColor(!fill && Color.alpha(corner) == 255 ? corner : Color.rgb(10, 22, 40));
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            int areaH = fill ? n : n - bar;
+            int areaH = fill ? n : n - head;
             float sx = (float) n / src.getWidth(), sy = (float) areaH / src.getHeight();
             float k = fill ? Math.max(sx, sy) : Math.min(sx, sy);
             int w = Math.round(src.getWidth() * k), h = Math.round(src.getHeight() * k);
-            int left = (n - w) / 2, top = (areaH - h) / 2;
+            int left = (n - w) / 2, top = n - areaH + (areaH - h) / 2;
             int lastX = src.getWidth() - 1, inset = Math.min(2, lastX);
             if (!fill && left > 0 && calmEdge(src, inset) && calmEdge(src, lastX - inset)) {
                 // Farbverlauf im Senderbild: der Rand laeuft links und rechts weiter, keine Streifen
@@ -433,16 +439,20 @@ public class RadioService extends MediaLibraryService {
             }
             c.drawBitmap(src, null, new Rect(left, top, left + w, top + h), p);
 
-            p.setColor(Color.argb(fill ? 185 : 255, 0, 0, 0));
-            c.drawRect(0, n - bar, n, n, p);
+            // oben dunkel, nach unten weich auslaufend
+            p.setColor(Color.BLACK);
+            p.setShader(new LinearGradient(0, 160, 0, 250, Color.argb(205, 0, 0, 0), Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, n, 250, p);
+            p.setShader(null);
             String clock = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
-            String temp = temperature == null ? "" : temperature;
+            String temp = temperature == null ? "" : temperature.replace(' ', '\u200a');   // schmaler Abstand vor °C
             p.setColor(Color.WHITE);
             p.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             p.setTextSize(104);
-            float need = p.measureText(temp) + p.measureText(clock) + 40, room = n - 2 * pad;
+            float need = p.measureText(temp) + p.measureText(clock) + 36, room = n - 2 * pad;
             if (need > room) p.setTextSize(104 * room / need);
-            float y = n - bar / 2f - (p.ascent() + p.descent()) / 2f;
+            float y = 118 - (p.ascent() + p.descent()) / 2f;   // unter dem App-Symbol, ueber dem Titel
             if (temp.isEmpty()) {
                 p.setTextAlign(Paint.Align.CENTER);
                 c.drawText(clock, n / 2f, y, p);
